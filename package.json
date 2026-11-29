@@ -1,0 +1,17 @@
+{
+  "name": "masary-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Masary backend API and admin web panel (Node 22+, one dependency: pg, used only with Postgres)",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node --no-warnings src/server.js",
+    "seed": "node --no-warnings scripts/seed.js",
+    "test": "node --no-warnings scripts/e2e.js && node --no-warnings scripts/e2e-features.js"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
