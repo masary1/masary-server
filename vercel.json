@@ -13,5 +13,8 @@
       ]
     }
   ],
-  "functions": { "api/[...path].js": { "maxDuration": 30 } }
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api" }
+  ],
+  "functions": { "api/index.js": { "maxDuration": 30 } }
 }
