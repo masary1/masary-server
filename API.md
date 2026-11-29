@@ -85,7 +85,7 @@ ui: {
   icons:      {"<icon key>": {use:"<builtin key>"} | {d:"<24x24 path>"} | {svg:"<inner markup>"} | {url:"<asset url>"}, plus optional size:8-96 (integer px, applied to the <svg>/<img> width+height by MasaryUI; may be used alone or with use/d/svg/url)},
   styles:     {btnRadius 0-40, btnHeight 32-72, btnFont 10-22, btnWeight 400|500|600|700|800, btnPrimaryBg|btnPrimaryText|btnSecondaryBg|btnSecondaryText|btnSecondaryBorder "#RRGGBB", fabRadius 0-40,
                 cardRadius 0-40, cardShadow none|soft|medium|strong, cardBorder 0-3, balRadius 0-40, tileRadius 0-30, space 0.6-1.6 (scale), inputRadius 0-30, inputHeight 36-64,
-                sheetRadius 0-40, iconCircle 28-72, supportCircle 32-80, chipRadius 0-30, navHeight 48-90, fontSize 11-18, titleSize 14-28,
+                sheetRadius 0-40, iconCircle 28-72, supportCircle 32-80, socCircle 36-80 (login social circles), avatarSize 28-64 (reserved, no markup uses it yet), chipRadius 0-30, navHeight 48-90, fontSize 11-18, titleSize 14-28,
                 fontFamily cairo|tajawal|almarai|rubik|kufi|messiri|changa|amiri|readex}   // all optional px numbers; missing = app's own look. ui-engine.js injects !important CSS overrides on the app's classes
   nav:        {"wallets|add|home|reports|settings": {label?, icon?, visible?:false}},
   assets:     {"lockup_h|login_logo|login_wallet|card_art": "/api/v1/assets/<id>" | "https://..."}

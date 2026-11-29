@@ -109,6 +109,8 @@
     if ((v = n('sheetRadius')) !== null) rule('.sh', ['border-radius:' + v + 'px ' + v + 'px 0 0']);
     if ((v = n('iconCircle')) !== null) rule('.li .ic', ['width:' + v + 'px', 'height:' + v + 'px']);
     if ((v = n('supportCircle')) !== null) rule('button.ib[onclick*="openExt"]', ['width:' + v + 'px', 'height:' + v + 'px']);
+    if ((v = n('socCircle')) !== null) rule('.socbtn,.soc2 button', ['width:' + v + 'px', 'height:' + v + 'px']);
+    if ((v = n('avatarSize')) !== null) rule('.hb .av', ['width:' + v + 'px', 'height:' + v + 'px']);
     if ((v = n('chipRadius')) !== null) rule('.chip,.tab,.pill,.curchip,.mpill', ['border-radius:' + v + 'px']);
     if ((v = n('navHeight')) !== null) { rule('.nav', ['height:' + v + 'px']); rule('.screen', ['padding-bottom:' + (v + 32) + 'px']); rule('.dbbar', ['bottom:' + (v + 8) + 'px']); }
     if ((v = n('fontSize')) !== null) rule('html,body', ['font-size:' + v + 'px']);

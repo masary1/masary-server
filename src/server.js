@@ -118,7 +118,7 @@ async function createApp(opts = {}) {
   const ASSET_URL = /^(\/api\/v1\/assets\/[A-Za-z0-9_-]{4,60}|https:\/\/[^\s"'<>]{4,400})$/;
   const SAFE_D = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s-]{1,1200}$/;
   // ui.styles: every key optional; engine turns them into CSS overrides
-  const STYLE_NUM = { btnRadius: [0, 40], btnHeight: [32, 72], btnFont: [10, 22], fabRadius: [0, 40], cardRadius: [0, 40], cardBorder: [0, 3], balRadius: [0, 40], tileRadius: [0, 30], space: [0.6, 1.6], inputRadius: [0, 30], inputHeight: [36, 64], sheetRadius: [0, 40], iconCircle: [28, 72], supportCircle: [32, 80], chipRadius: [0, 30], navHeight: [48, 90], fontSize: [11, 18], titleSize: [14, 28] };
+  const STYLE_NUM = { btnRadius: [0, 40], btnHeight: [32, 72], btnFont: [10, 22], fabRadius: [0, 40], cardRadius: [0, 40], cardBorder: [0, 3], balRadius: [0, 40], tileRadius: [0, 30], space: [0.6, 1.6], inputRadius: [0, 30], inputHeight: [36, 64], sheetRadius: [0, 40], iconCircle: [28, 72], supportCircle: [32, 80], socCircle: [36, 80], avatarSize: [28, 64], chipRadius: [0, 30], navHeight: [48, 90], fontSize: [11, 18], titleSize: [14, 28] };
   const STYLE_ENUM = { btnWeight: ['400', '500', '600', '700', '800'], cardShadow: ['none', 'soft', 'medium', 'strong'], fontFamily: ['cairo', 'tajawal', 'almarai', 'rubik', 'kufi', 'messiri', 'changa', 'amiri', 'readex'] };
   const STYLE_COLOR = ['btnPrimaryBg', 'btnPrimaryText', 'btnSecondaryBg', 'btnSecondaryText', 'btnSecondaryBorder'];
   function validateUi(key, v) {
