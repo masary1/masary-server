@@ -84,7 +84,7 @@
   }
 
   // ---------- shell ----------
-  const NAV = [['#/', '●', 'نظرة عامة'], ['#/accounts', '●', 'المشتركين'], ['#/plans', '●', 'الباقات'], ['#/codes', '●', 'أكواد الخصم'], ['#/payments', '●', 'المدفوعات'], ['#/settings', '●', 'إعدادات التطبيق'], ['#/broadcast', '●', 'الإشعارات'], ['#/audit', '●', 'سجل العمليات']];
+  const NAV = [['#/', '●', 'نظرة عامة'], ['#/accounts', '●', 'المشتركين'], ['#/plans', '●', 'الباقات'], ['#/codes', '●', 'أكواد الخصم'], ['#/payments', '●', 'المدفوعات'], ['#/settings', '●', 'إعدادات التطبيق'], ['#/customize', '●', 'تخصيص التطبيق'], ['#/broadcast', '●', 'الإشعارات'], ['#/audit', '●', 'سجل العمليات']];
   function shell(active, title, content, actions) {
     const side = h('aside', { class: 'side' },
       h('div', { class: 'brand' }, h('img', { src: 'logo-1x.png', srcset: 'logo-1x.png 1x, logo.png 2x', alt: 'مصاري' })),
@@ -373,6 +373,149 @@
   }
 
   // ---------- router ----------
+  // ================= تخصيص التطبيق: editor lists + live preview =================
+  const CUS = { reg: null, ui: null, saved: null, tab: 'sel', sel: null, screen: 'home', pick: true, dark: false, q: '', group: '', ready: false, frame: null };
+  const emptyUi = () => ({ colors: {}, colorsDark: {}, strings: {}, icons: {}, nav: {}, assets: {} });
+  const cleanUi = (u) => { const o = emptyUi(); for (const k of Object.keys(o)) o[k] = { ...(u?.[k] || {}) }; return o; };
+  const rgbHex = (c) => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(c || ''); if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return ''; return '#' + [m[1], m[2], m[3]].map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase(); };
+  const dirtyCount = () => ['colors', 'colorsDark', 'strings', 'icons', 'nav', 'assets'].reduce((n, k) => n + Object.keys(CUS.ui[k]).length, 0);
+  const uiSig = () => JSON.stringify(CUS.ui);
+  function pushUi() { CUS.frame?.contentWindow?.postMessage({ src: 'masary-panel', type: 'ui', ui: CUS.ui }, '*'); const b = document.getElementById('cus-count'); if (b) b.textContent = dirtyCount() + ' تعديل' + (uiSig() !== CUS.saved ? ' (لم يُحفظ)' : ' (محفوظ)'); }
+  const svgOf = (ic, c) => { const spec = CUS.ui.icons[ic.k]; const w = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="${c || 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">${inner}</svg>`;
+    const pick = (k) => { const r = CUS.reg.icons.find((x) => x.k === k); return r ? (r.kind === 'path' ? w(`<path d="${r.d}"/>`) : w(r.svg)) : ''; };
+    if (spec?.url) return `<img src="${spec.url}" width="26" height="26" style="object-fit:contain">`;
+    if (spec?.use) return pick(spec.use) || pick(ic.k);
+    if (spec?.svg) return w(spec.svg);
+    if (spec?.d) return w(`<path d="${spec.d.replace(/"/g, '')}"/>`);
+    return pick(ic.k); };
+  function iconEl(ic, size) { const s = h('span', { class: 'cus-ic' }); s.innerHTML = svgOf(ic); return s; }
+  async function uploadImage(file) {
+    if (!file) return null;
+    if (file.size > 700e3) { toast('الصورة أكبر من 700 كيلوبايت، صغّرها الأول', true); return null; }
+    const data = await new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(String(f.result).split(',')[1]); f.onerror = rej; f.readAsDataURL(file); });
+    const r = await run(() => api('POST', '/assets', { name: file.name.slice(0, 70), mime: file.type, data }), 'تم رفع الصورة');
+    return r?.asset?.url || null;
+  }
+  const pickFile = (accept, cb) => { const i = h('input', { type: 'file', accept }); i.onchange = async () => { const u = await uploadImage(i.files[0]); if (u) cb(u); }; i.click(); };
+
+  function setString(key, val) { if (val === '' || val === key) delete CUS.ui.strings[key]; else CUS.ui.strings[key] = val; pushUi(); }
+  const strInfo = (key) => CUS.reg.strings.find((s) => s.k === key || s.k === '~' + key);
+
+  function selectionCard() {
+    const s = CUS.sel;
+    if (!s) return h('div', { class: 'card cus-hint' }, h('b', {}, 'اضغط على أي عنصر في شاشة التطبيق (يمين) عشان تعدّله'), h('p', { class: 'muted small' }, 'نص، أيقونة، صورة، لون أو زر في الشريط السفلي. بيظهر هنا محرره على طول.'));
+    if (s.type === 'text') {
+      const cur = CUS.ui.strings[s.key] ?? s.key, info = strInfo(s.key);
+      const ta = s.key.length > 40 ? h('textarea', { class: 'i', rows: 3 }, cur) : inp({ value: cur });
+      ta.oninput = () => setString(s.key, ta.value);
+      return h('div', { class: 'card cus-sel' }, h('h3', {}, 'نص محدد'), h('p', { class: 'muted small' }, 'الأصل: ', h('b', {}, s.key), info ? ' · ' + info.g : ''), ta,
+        h('div', { class: 'row-actions' }, h('button', { class: 'btn ghost sm', onclick: () => { setString(s.key, ''); paintEditor(); } }, 'رجوع للأصل')),
+        /\d/.test(s.key) ? h('p', { class: 'muted small' }, 'النص ده فيه أرقام، لو بيتغير من مكان لمكان (زي الأرصدة) التعديل مش هيمسكه.') : null);
+    }
+    if (s.type === 'icon' || s.type === 'nav') { const k = s.type === 'nav' ? 'nav:' + s.key : s.key; return h('div', { class: 'card cus-sel' }, h('h3', {}, s.type === 'nav' ? 'زر في الشريط السفلي' : 'أيقونة محددة'), h('p', { class: 'muted small' }, 'المفتاح: ', h('code', {}, k)), h('button', { class: 'btn sm', onclick: () => { CUS.tab = s.type === 'nav' ? 'nav' : 'icons'; CUS.focus = s.key; paintEditor(); } }, 'افتح المحرر')); }
+    if (s.type === 'image') return h('div', { class: 'card cus-sel' }, h('h3', {}, 'صورة محددة'), h('p', { class: 'muted small' }, (CUS.reg.images.find((i) => i.k === s.key)?.label) || s.key), h('button', { class: 'btn sm', onclick: () => { CUS.tab = 'images'; paintEditor(); } }, 'غيّر الصورة'));
+    return h('div', { class: 'card cus-sel' }, h('h3', {}, 'عنصر مش نص ولا أيقونة'), h('p', { class: 'muted small' }, 'لون الخلفية: ' + (rgbHex(s.bg) || '—') + ' · لون النص: ' + (rgbHex(s.color) || '—')), h('button', { class: 'btn sm', onclick: () => { CUS.tab = 'colors'; paintEditor(); } }, 'افتح الألوان'));
+  }
+
+  function colorRows(map, list, base) {
+    return list.map((c) => { const cur = map[c.k] || c.def, hex = inp({ value: cur.toUpperCase(), maxlength: 9, class: 'i hex' }), pick = h('input', { type: 'color', value: cur.slice(0, 7) });
+      const set = (v) => { if (/^#[0-9a-fA-F]{6}$/.test(v)) { if (v.toLowerCase() === c.def.toLowerCase()) delete map[c.k]; else map[c.k] = v; hex.value = v.toUpperCase(); pick.value = v; pushUi(); } };
+      pick.oninput = () => set(pick.value); hex.onchange = () => set(hex.value);
+      return h('div', { class: 'cus-row' + (CUS.hl === base + c.k ? ' hl' : '') }, pick, h('div', { class: 'grow' }, h('b', {}, c.label || c.k), h('code', {}, c.k)), hex, h('button', { class: 'btn ghost sm', title: 'رجوع للأصل', onclick: () => { delete map[c.k]; pushUi(); paintEditor(); } }, '↺')); });
+  }
+
+  function tabImages() {
+    return h('div', { class: 'cus-list' }, h('div', { class: 'card' }, h('p', { class: 'muted small' }, 'أيقونة التطبيق على شاشة الهاتف نفسها مدمجة في ملف التطبيق، وبتتغير بنسخة APK جديدة مش من هنا. الصور تحت بتتغير فوراً جوه التطبيق.')),
+      CUS.reg.images.map((im) => { const url = CUS.ui.assets[im.k], src = url || '/preview/' + im.src;
+        return h('div', { class: 'card cus-img' }, h('img', { src, alt: im.label }), h('div', { class: 'grow' }, h('b', {}, im.label), h('code', {}, im.k), h('p', { class: 'muted small' }, url ? 'صورة مرفوعة' : 'الصورة الأصلية', ` · الأفضل ${im.w}×${im.h} بكسل (PNG بخلفية شفافة)`)),
+          h('button', { class: 'btn sm', disabled: !isOwner(), onclick: () => pickFile('image/png,image/jpeg,image/webp', (u) => { CUS.ui.assets[im.k] = u; pushUi(); paintEditor(); }) }, 'رفع صورة'),
+          url ? h('button', { class: 'btn ghost sm', onclick: () => { delete CUS.ui.assets[im.k]; pushUi(); paintEditor(); } }, 'رجوع للأصل') : null); }));
+  }
+  function tabColors() {
+    return h('div', { class: 'cus-list' }, h('div', { class: 'card' }, h('h3', {}, 'ألوان الوضع الفاتح'), colorRows(CUS.ui.colors, CUS.reg.colors, 'c:')), h('div', { class: 'card' }, h('h3', {}, 'ألوان الوضع الداكن'), h('p', { class: 'muted small' }, 'بتتطبق فقط لما المستخدم يفعّل الوضع الداكن.'), colorRows(CUS.ui.colorsDark, CUS.reg.colorsDark.map((c) => ({ ...c, label: (CUS.reg.colors.find((x) => x.k === c.k) || {}).label })), 'd:')));
+  }
+  function tabStrings() {
+    const groups = [...new Set(CUS.reg.strings.map((s) => s.g))];
+    const q = CUS.q.trim(), g = CUS.group;
+    let rows = CUS.reg.strings.filter((s) => (q ? (s.k + ' ' + (CUS.ui.strings[s.k] || '')).includes(q) : (!g || s.g === g)));
+    const total = rows.length; rows = rows.slice(0, 120);
+    const search = inp({ value: CUS.q, placeholder: 'ابحث في كل النصوص…' }); search.onchange = () => { CUS.q = search.value; paintEditor(); };
+    const sel = h('select', { class: 'i' }, h('option', { value: '' }, 'كل الشاشات'), groups.map((x) => h('option', { value: x }, x + ' (' + CUS.reg.strings.filter((s) => s.g === x).length + ')'))); sel.value = g; sel.onchange = () => { CUS.group = sel.value; CUS.q = ''; paintEditor(); };
+    return h('div', { class: 'cus-list' }, h('div', { class: 'card cus-tools' }, sel, search, h('span', { class: 'muted small' }, total + ' نص' + (total > 120 ? ' (أول 120)' : ''))),
+      rows.map((s) => { const real = s.k.replace(/^~/, ''), part = s.k.startsWith('~'), cur = CUS.ui.strings[s.k] ?? real, i = inp({ value: cur });
+        i.oninput = () => setString(s.k, i.value);
+        return h('div', { class: 'cus-row str' + (CUS.hl === 's:' + s.k ? ' hl' : ''), id: 'srow-' + (CUS.reg.strings.indexOf(s)) }, h('div', { class: 'grow' }, h('div', { class: 'orig' }, real, part ? h('span', { class: 'tag' }, 'جزء من جملة') : null, h('span', { class: 'tag g' }, s.g)), i),
+          h('button', { class: 'btn ghost sm', title: 'رجوع للأصل', onclick: () => { delete CUS.ui.strings[s.k]; pushUi(); i.value = real; } }, '↺')); }));
+  }
+  function iconEditor(ic) {
+    const spec = CUS.ui.icons[ic.k] || {}, d = h('textarea', { class: 'i', rows: 3, placeholder: 'M12 5v14M5 12h14' }, spec.d || '');
+    const lib = h('select', { class: 'i' }, h('option', { value: '' }, 'بدون (الأصلية)'), CUS.reg.icons.filter((x) => x.k !== ic.k).map((x) => h('option', { value: x.k }, x.label + ' · ' + x.k))); lib.value = spec.use || '';
+    lib.onchange = () => { if (lib.value) CUS.ui.icons[ic.k] = { use: lib.value }; else delete CUS.ui.icons[ic.k]; pushUi(); paintEditor(); };
+    d.onchange = () => { const v = d.value.trim(); if (v) CUS.ui.icons[ic.k] = { d: v }; else delete CUS.ui.icons[ic.k]; pushUi(); paintEditor(); };
+    return h('div', { class: 'card cus-sel' }, h('h3', {}, 'تعديل أيقونة: ' + ic.label), h('code', {}, ic.k),
+      field('استبدالها بأيقونة تانية جاهزة', lib), field('أو مسار SVG (قياس 24×24)', d),
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn sm', disabled: !isOwner(), onclick: () => pickFile('image/png,image/svg+xml,image/webp', (u) => { CUS.ui.icons[ic.k] = { url: u }; pushUi(); paintEditor(); }) }, 'رفع صورة كأيقونة'), h('button', { class: 'btn ghost sm', onclick: () => { delete CUS.ui.icons[ic.k]; pushUi(); paintEditor(); } }, 'رجوع للأصل')));
+  }
+  function tabIcons() {
+    const f = CUS.focus && CUS.reg.icons.find((x) => x.k === CUS.focus);
+    return h('div', { class: 'cus-list' }, f ? iconEditor(f) : h('div', { class: 'card' }, h('p', { class: 'muted small' }, 'اضغط على أيقونة من القايمة، أو على أي أيقونة جوه شاشة التطبيق.')),
+      h('div', { class: 'cus-icons' }, CUS.reg.icons.map((ic) => { const t = h('button', { class: 'cus-tile' + (CUS.ui.icons[ic.k] ? ' mod' : '') + (CUS.focus === ic.k ? ' on' : ''), onclick: () => { CUS.focus = ic.k; paintEditor(); } }, iconEl(ic), h('span', {}, ic.label), h('code', {}, ic.k)); return t; })));
+  }
+  function tabNav() {
+    return h('div', { class: 'cus-list' }, h('div', { class: 'card' }, h('p', { class: 'muted small' }, 'الأزرار الخمسة في الشريط السفلي. الاسم، الأيقونة، وإخفاء الزر. زر "أضف" في النص ينفع يتغير اسمه وشكله لكن بيفضل بيفتح إضافة معاملة.')),
+      CUS.reg.nav.map((n) => { const c = CUS.ui.nav[n.k] || {}, set = (patch) => { const o = { ...(CUS.ui.nav[n.k] || {}), ...patch }; if (!o.label) delete o.label; if (!o.icon || o.icon === n.icon) delete o.icon; if (o.visible !== false) delete o.visible; if (Object.keys(o).length) CUS.ui.nav[n.k] = o; else delete CUS.ui.nav[n.k]; pushUi(); };
+        const label = inp({ value: c.label || '', placeholder: n.label, maxlength: 30 }); label.oninput = () => set({ label: label.value.trim() });
+        const icon = h('select', { class: 'i' }, CUS.reg.icons.map((x) => h('option', { value: x.k }, x.label + ' · ' + x.k))); icon.value = c.icon || n.icon; icon.onchange = () => { set({ icon: icon.value }); paintEditor(); };
+        const vis = h('input', { type: 'checkbox', checked: c.visible !== false }); vis.onchange = () => set({ visible: vis.checked });
+        const cur = CUS.reg.icons.find((x) => x.k === (c.icon || n.icon)) || CUS.reg.icons[0];
+        return h('div', { class: 'card cus-nav' + (CUS.focus === n.k ? ' hl' : '') }, h('div', { class: 'cus-navhead' }, iconEl(cur), h('b', {}, n.label), h('code', {}, n.k)), h('div', { class: 'cus-grid2' }, field('الاسم تحت الأيقونة', label), field('الأيقونة', icon)), h('label', { class: 'switch' }, h('span', {}, 'إظهار الزر'), vis)); }));
+  }
+
+  async function customize() {
+    mount(shell('#/customize', 'تخصيص التطبيق', loading()));
+    if (!CUS.reg) CUS.reg = await (await fetch('/preview/registry.json')).json();
+    const s = await api('GET', '/settings'); CUS.ui = cleanUi(s.ui); CUS.saved = uiSig(); CUS.ready = false;
+    return paintCustomize();
+  }
+  function editorNode() {
+    const ro = !isOwner();
+    const tabs = [['sel', 'العنصر المحدد'], ['images', 'الشعار والصور'], ['colors', 'الألوان'], ['strings', 'النصوص'], ['icons', 'الأيقونات'], ['nav', 'الشريط السفلي']];
+    const body = { sel: () => h('div', { class: 'cus-list' }, selectionCard()), images: tabImages, colors: tabColors, strings: tabStrings, icons: tabIcons, nav: tabNav }[CUS.tab]();
+    const save = h('button', { class: 'btn green', disabled: ro, onclick: async () => { const r = await run(() => api('PUT', '/settings/ui', { value: { colors: CUS.ui.colors, colorsDark: CUS.ui.colorsDark, strings: CUS.ui.strings, icons: CUS.ui.icons, nav: CUS.ui.nav, assets: CUS.ui.assets } }), 'تم الحفظ. التطبيق هيستلم التعديلات في أول فتح'); if (r) { CUS.saved = uiSig(); pushUi(); } } }, 'حفظ ونشر للتطبيق');
+    const reset = h('button', { class: 'btn ghost', disabled: ro, onclick: () => { if (confirm('تمسح كل التخصيصات وترجع التطبيق لشكله الأصلي؟')) { CUS.ui = emptyUi(); pushUi(); paintEditor(); } } }, 'مسح كل التخصيصات');
+    const tabsEl = h('div', { class: 'chips cus-tabs' }, tabs.map(([k, t]) => h('button', { class: 'chip' + (CUS.tab === k ? ' on' : ''), onclick: () => { CUS.tab = k; CUS.focus = null; paintEditor(); } }, t)));
+    return [h('div', { class: 'cus-top' }, h('span', { id: 'cus-count', class: 'badge b-info' }, '0 تعديل'), save, reset), ro ? h('p', { class: 'muted small' }, 'للقراءة فقط: التخصيص للمالك.') : null, tabsEl, body];
+  }
+  function paintEditor() {
+    const box = document.getElementById('cus-edit'); if (!box) return;
+    const sc = box.scrollTop; box.replaceChildren(...editorNode().filter(Boolean)); pushUi();
+    if (CUS.tab === 'strings' && CUS.scrollTo != null) { const el = document.getElementById('srow-' + CUS.scrollTo); if (el) el.scrollIntoView({ block: 'center' }); CUS.scrollTo = null; } else box.scrollTop = sc;
+    CUS.hl = null;
+  }
+  function paintCustomize() {
+    const frame = h('iframe', { class: 'cus-frame', src: '/preview/index.html?screen=' + CUS.screen, title: 'معاينة التطبيق' });
+    CUS.frame = frame; frame.onload = () => { pushUi(); frame.contentWindow.postMessage({ src: 'masary-panel', type: 'mode', pick: CUS.pick }, '*'); if (CUS.dark) frame.contentWindow.postMessage({ src: 'masary-panel', type: 'dark', on: true }, '*'); };
+    const scr = [['home', 'الرئيسية'], ['wallets', 'المحافظ'], ['reports', 'الالتزامات'], ['settings', 'الإعدادات'], ['login', 'الدخول']];
+    const post = (m) => frame.contentWindow.postMessage({ src: 'masary-panel', ...m }, '*');
+    const scrBtns = h('div', { class: 'cus-pvbar' }, scr.map(([k, t]) => h('button', { class: 'chip' + (CUS.screen === k ? ' on' : ''), onclick: () => { const wasLogin = CUS.screen === 'login'; CUS.screen = k; if (k === 'login' || wasLogin) frame.src = '/preview/index.html?screen=' + k; else post({ type: 'tab', tab: k }); scrBtns.querySelectorAll('button').forEach((b, i) => { b.className = 'chip' + (scr[i][0] === CUS.screen ? ' on' : ''); }); } }, t)));
+    const pickBtn = h('button', { class: 'chip on', onclick: () => { CUS.pick = !CUS.pick; post({ type: 'mode', pick: CUS.pick }); pickBtn.className = 'chip' + (CUS.pick ? ' on' : ''); pickBtn.textContent = CUS.pick ? 'وضع التحديد: شغال' : 'وضع التصفح (بدون تحديد)'; } }, 'وضع التحديد: شغال');
+    const darkBtn = h('button', { class: 'chip', onclick: () => { CUS.dark = !CUS.dark; post({ type: 'dark', on: CUS.dark }); darkBtn.className = 'chip' + (CUS.dark ? ' on' : ''); } }, 'داكن');
+    const pv = h('div', { class: 'cus-phone' }, scrBtns, h('div', { class: 'cus-pvbar' }, pickBtn, darkBtn), h('div', { class: 'cus-device' }, frame));
+    const edit = h('div', { class: 'cus-edit', id: 'cus-edit' });
+    mount(shell('#/customize', 'تخصيص التطبيق', h('div', { class: 'cus' }, edit, pv)));
+    paintEditor();
+  }
+  window.addEventListener('message', (e) => {
+    const m = e.data; if (!m || m.src !== 'masary-preview' || location.hash !== '#/customize' || !CUS.ui) return;
+    if (m.type !== 'select') return;
+    const s = m.sel; CUS.sel = s; CUS.focus = null; CUS.hl = null;
+    if (s.type === 'text') { CUS.tab = 'sel'; }
+    else if (s.type === 'icon') { CUS.tab = 'icons'; CUS.focus = s.key.startsWith('nav:') ? null : s.key; if (s.key.startsWith('nav:')) { CUS.tab = 'nav'; CUS.focus = s.key.slice(4); } }
+    else if (s.type === 'nav') { CUS.tab = 'nav'; CUS.focus = s.key; }
+    else if (s.type === 'image') { CUS.tab = 'images'; }
+    else { const hex = rgbHex(s.bg), c = CUS.reg.colors.find((x) => (CUS.ui.colors[x.k] || x.def).toUpperCase() === hex); CUS.tab = 'colors'; if (c) CUS.hl = 'c:' + c.k; }
+    paintEditor();
+  });
   async function route() {
     if (!S.token) return mount(loginView());
     try {
@@ -380,7 +523,7 @@
       if (!S.plans.length) S.plans = (await api('GET', '/plans')).items;
       const hash = location.hash || '#/', m = hash.match(/^#\/accounts\/(.+)$/);
       if (m) return await accountDetail(m[1]);
-      const views = { '#/': overview, '#/accounts': accounts, '#/plans': plans, '#/codes': codes, '#/payments': payments, '#/settings': settings, '#/broadcast': broadcast, '#/audit': audit };
+      const views = { '#/': overview, '#/accounts': accounts, '#/plans': plans, '#/codes': codes, '#/payments': payments, '#/settings': settings, '#/customize': customize, '#/broadcast': broadcast, '#/audit': audit };
       await (views[hash] || overview)();
     } catch (e) { if (S.token) toast(e.message, true); }
   }

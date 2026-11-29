@@ -73,3 +73,20 @@ Any authenticated call from a suspended account returns **403** `{"error":{"code
 
 ## Admin API (panel only, not for the app)
 Under `/api/admin/*` with panel tokens (`POST /api/admin/login`). Covers stats, accounts (list, create, edit, suspend, reset password, soft delete, restore, extend, manual activate, history, CSV export), plans, discount codes, payments, settings groups (`content, flags, theme, update, billing, announcement`), notices (targeting, scheduling, read counts) and the audit log. The panel at `/` is the reference client.
+
+## App customization (`config.ui`)
+`GET /api/v1/app/config` returns a top-level `ui` object. Every key is optional; a missing key or empty object means the app keeps its own built-in value. Edited by the owner in the panel (`#/customize`), stored via `PUT /api/admin/settings/ui`.
+```
+ui: {
+  version: int,                       // +1 on every save, use as cache key
+  colors:     {"--g":"#hex", ...},    // CSS variables: --g --gd --mint --bg --card --tx --sub --line --red --redbg --acc --accbg --navy --lemon
+  colorsDark: {"--card":"#hex", ...}, // overrides when body.dark
+  strings:    {"<original Arabic text>": "<replacement>"},  // exact whole-text-node match; key starting "~" = substring replace
+  icons:      {"<icon key>": {use:"<builtin key>"} | {d:"<24x24 path>"} | {svg:"<inner markup>"} | {url:"<asset url>"}},
+  nav:        {"wallets|add|home|reports|settings": {label?, icon?, visible?:false}},
+  assets:     {"lockup_h|login_logo|login_wallet|card_art": "/api/v1/assets/<id>" | "https://..."}
+}
+```
+Apply with `public/preview/app/ui-engine.js` (ES5): include after ui5.js and before `App.boot()`, set `MasaryUI.base` to the server URL, call `MasaryUI.apply(cfg.ui)` after each config fetch and at launch from the cached config.
+Assets: `POST /api/admin/assets` (owner, `{name,mime,data(base64)}`, PNG/JPEG/WebP/SVG up to 700KB), `GET /api/admin/assets`, `DELETE /api/admin/assets/:id`, public `GET /api/v1/assets/:id` (immutable cache).
+Not remote-configurable: the launcher icon (native), fonts, hardcoded gradients and SVG fills.

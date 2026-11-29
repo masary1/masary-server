@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node --no-warnings src/server.js",
     "seed": "node --no-warnings scripts/seed.js",
-    "test": "node --no-warnings scripts/e2e.js && node --no-warnings scripts/e2e-features.js",
+    "test": "node --no-warnings scripts/e2e.js && node --no-warnings scripts/e2e-features.js && node --no-warnings scripts/e2e-ui.js",
     "test:vercel": "node --no-warnings scripts/e2e-vercel.js"
   },
   "dependencies": {

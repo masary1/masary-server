@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<base href="app/">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>معاينة مصاري</title>
+<link rel="stylesheet" href="style.css">
+<style>#pv-hl{position:fixed;pointer-events:none;border:2px solid #FF2D87;background:rgba(255,45,135,.10);border-radius:6px;z-index:99999;display:none;box-shadow:0 0 0 1px #fff}
+#pv-sel{border-color:#00C896;background:rgba(0,200,150,.14)}body.pv-pick *{cursor:crosshair!important}</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="sheet-root"></div>
+<div id="toast-root"></div>
+<div id="pv-hl"></div><div id="pv-sel" style="position:fixed;pointer-events:none;border:2px solid #00C896;background:rgba(0,200,150,.14);border-radius:6px;z-index:99998;display:none"></div>
+<script>
+// Preview sandbox: a throwaway guest session with demo data. Never talks to the server.
+(function () {
+  var q = new URLSearchParams(location.search), screen = q.get('screen') || 'home';
+  try {
+    Object.keys(localStorage).filter(function (k) { return k.indexOf('masarif.') === 0; }).forEach(function (k) { localStorage.removeItem(k); });
+    if (screen !== 'login') {
+      localStorage.setItem('masarif.guest', '1');
+      var d = new Date().toISOString().slice(0, 10), W = function (id, n, e, c, o) { return { id: id, name: n, desc: '', icon: e, color: c, currency: 'EGP', opening: o, baseInc: 0, baseExp: 0, archived: false, isDefault: id === 'w1', hasData: true, showInTotal: true, multiCurrency: false }; };
+      var T = function (i, w, t, a, ti, c) { return { id: 't' + i, walletId: w, type: t, amount: a, title: ti, cat: c, date: d, time: '12:' + (10 + i), desc: '', method: 'cash', fee: 0, notes: '', tags: [], attach: null, recur: null }; };
+      localStorage.setItem('masarif.g1', JSON.stringify({ v: 1, wallets: [W('w1', 'المحفظة الرئيسية', '👛', '#0F8A5F', 1200), W('w2', 'المدخرات', '🏦', '#2E9BD6', 5000), W('w3', 'الفواتير', '🧾', '#D6455B', 300)],
+        txs: [T(1, 'w1', 'income', 3500, 'مرتب', 'salary'), T(2, 'w1', 'expense', 240, 'سوبر ماركت', 'food'), T(3, 'w1', 'expense', 85, 'مواصلات', 'transport'), T(4, 'w3', 'expense', 410, 'فاتورة كهرباء', 'bills'), T(5, 'w2', 'income', 1000, 'ادخار', 'other')],
+        people: [], debts: [], trash: [], categories: null, settings: { lang: 'ar', currency: 'ج.م', dark: false, lock: false, bio: false, bgLock: false, notif: true, defaultWallet: '', lastReview: null }, auth: null, signedIn: false }));
+    }
+  } catch (e) {}
+})();
+</script>
+<script src="seed.js"></script><script src="core.js"></script><script src="accounts.js"></script><script src="server.js"></script>
+<script src="ui1.js"></script><script src="ui2.js"></script><script src="ui3.js"></script><script src="ui4.js"></script><script src="ui5.js"></script>
+<script src="ui-engine.js"></script>
+<script src="../bridge.js"></script>
+<script>
+// make the sandbox a "normal user": no server, owner-only rows hidden, tab to open comes from the URL
+(function () {
+  var q = new URLSearchParams(location.search), tab = q.get('screen');
+  App.boot();
+  if (tab && ['home', 'wallets', 'reports', 'settings'].indexOf(tab) > -1) { App.s.tab = tab; App.render(); }
+})();
+</script>
+</body>
+</html>

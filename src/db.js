@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS = {
   theme: { primary: '#0B2D5B', accent: '#00C896', accent2: '#7ED957', background: '#F8FAFC', muted: '#64748B' },
   billing: { grace_days: 3, trial_enabled: false, trial_days: 14, trial_plan_id: 'pro_monthly', expiry_warning_days: 7 },
   announcement: { enabled: false, text: '', link: '', style: 'info' },
+  ui: { version: 0, colors: {}, colorsDark: {}, strings: {}, icons: {}, nav: {}, assets: {} },
   update: { latest_version_code: 18, min_version_code: 1, update_url: '', update_message: 'يوجد إصدار جديد من التطبيق.' }
 };
 
@@ -53,6 +54,7 @@ const schema = (pg) => `
     method TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', period_days INTEGER, expires_after TEXT, created_at TEXT NOT NULL, created_by TEXT);
   CREATE INDEX IF NOT EXISTS idx_payments_account ON payments(account_id);
   CREATE TABLE IF NOT EXISTS notice_reads(notice_id TEXT NOT NULL, account_id TEXT NOT NULL, read_at TEXT NOT NULL, PRIMARY KEY(notice_id, account_id));
+  CREATE TABLE IF NOT EXISTS assets(id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS rate_limits(key TEXT PRIMARY KEY, window_start BIGINT NOT NULL, n INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS audit(
     id ${pg ? 'BIGSERIAL' : 'INTEGER'} PRIMARY KEY ${pg ? '' : 'AUTOINCREMENT'}, ts TEXT NOT NULL, actor_id TEXT, actor_name TEXT,

@@ -112,14 +112,56 @@ async function createApp(opts = {}) {
     return { token: tokenFor(fresh, aud, aud === 'admin' ? 8 * 3600 : 30 * 86400), account: pub(fresh) };
   }
 
+  // ---------- app customization (the `ui` settings group) ----------
+  const isPlain = (o) => o && typeof o === 'object' && !Array.isArray(o);
+  const HEXA = /^#[0-9a-fA-F]{3,8}$/;
+  const ASSET_URL = /^(\/api\/v1\/assets\/[A-Za-z0-9_-]{4,60}|https:\/\/[^\s"'<>]{4,400})$/;
+  const SAFE_D = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s-]{1,1200}$/;
+  function validateUi(key, v) {
+    if (key === 'version') return U.int(v, { field: key, min: 0, max: 1e9 });
+    if (!isPlain(v)) throw bad(key + ' must be an object', key);
+    const ents = Object.entries(v), out = {};
+    if (ents.length > 2000) throw bad(key + ' has too many entries', key);
+    for (const [k, x] of ents) {
+      if (k.length > 220) throw bad('key too long in ' + key, key);
+      if (key === 'colors' || key === 'colorsDark') {
+        if (!/^--[a-z0-9]{1,12}$/.test(k) || typeof x !== 'string' || !HEXA.test(x)) throw bad('bad colour ' + k, key);
+        out[k] = x;
+      } else if (key === 'strings') {
+        if (typeof x !== 'string' || x.length > 400) throw bad('text up to 400 chars', key);
+        if (x !== '') out[k] = x;                      // empty means "reset to the app's own text"
+      } else if (key === 'assets') {
+        if (!/^[a-z][a-z0-9_]{1,40}$/.test(k) || typeof x !== 'string' || !ASSET_URL.test(x)) throw bad('bad asset ' + k, key);
+        out[k] = x;
+      } else if (key === 'icons') {
+        if (!/^[A-Za-z][A-Za-z0-9_:]{0,40}$/.test(k) || !isPlain(x)) throw bad('bad icon ' + k, key);
+        const o = {};
+        if (x.use !== undefined) { if (typeof x.use !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,30}$/.test(x.use)) throw bad('bad icon.use', key); o.use = x.use; }
+        if (x.d !== undefined) { if (typeof x.d !== 'string' || !SAFE_D.test(x.d)) throw bad('icon.d must be an SVG path (24x24)', key); o.d = x.d; }
+        if (x.url !== undefined) { if (typeof x.url !== 'string' || !ASSET_URL.test(x.url)) throw bad('bad icon.url', key); o.url = x.url; }
+        if (x.svg !== undefined) { if (typeof x.svg !== 'string' || x.svg.length > 4000 || /<\s*(script|foreignObject|iframe|image|use)|on[a-z]+\s*=|javascript:|href\s*=/i.test(x.svg)) throw bad('icon.svg has disallowed markup', key); o.svg = x.svg; }
+        if (Object.keys(o).length) out[k] = o;
+      } else if (key === 'nav') {
+        if (!['wallets', 'add', 'home', 'reports', 'settings'].includes(k) || !isPlain(x)) throw bad('bad nav item ' + k, key);
+        const o = {};
+        if (x.label !== undefined) { if (typeof x.label !== 'string' || x.label.length > 30) throw bad('nav label up to 30 chars', key); if (x.label) o.label = x.label; }
+        if (x.icon !== undefined) { if (typeof x.icon !== 'string' || !/^[A-Za-z][A-Za-z0-9_:]{0,40}$/.test(x.icon)) throw bad('bad nav icon', key); if (x.icon) o.icon = x.icon; }
+        if (x.visible !== undefined) { if (typeof x.visible !== 'boolean') throw bad('visible must be true/false', key); if (x.visible === false) o.visible = false; }
+        if (Object.keys(o).length) out[k] = o;
+      } else throw bad('unknown ui key ' + key, key);
+    }
+    return out;
+  }
+
   // ---------- settings validation ----------
   const HEX = /^#[0-9a-fA-F]{6}$/;
   function validateGroup(group, val) {
     if (!val || typeof val !== 'object' || Array.isArray(val)) throw bad('value must be an object', group);
     const out = {};
     for (const [k, v] of Object.entries(val)) {
-      if (!/^[a-z][a-z0-9_]{1,40}$/.test(k)) throw bad('bad key ' + k, k);
+      if (!/^[a-zA-Z][a-zA-Z0-9_]{1,40}$/.test(k)) throw bad('bad key ' + k, k);
       if (group === 'content') { if (typeof v !== 'string' || v.length > 1000) throw bad(k + ' must be text up to 1000 chars', k); out[k] = v; }
+      else if (group === 'ui') { out[k] = validateUi(k, v); }
       else if (group === 'flags') { if (typeof v !== 'boolean') throw bad(k + ' must be true/false', k); out[k] = v; }
       else if (group === 'theme') { if (typeof v !== 'string' || !HEX.test(v)) throw bad(k + ' must be a #RRGGBB colour', k); out[k] = v; }
       else if (group === 'billing') {
@@ -307,6 +349,7 @@ async function createApp(opts = {}) {
         forceUpdate: vc > 0 && vc < s.update.min_version_code, updateAvailable: vc > 0 && vc < s.update.latest_version_code,
         url: s.update.update_url, message: s.update.update_message },
       trial: { enabled: s.billing.trial_enabled, days: s.billing.trial_days, planId: s.billing.trial_plan_id },
+      ui: s.ui,
       plans, notices: await noticesFor(acc),
       account: fresh ? pub(fresh) : null,
       subscription: fresh ? subOf(fresh, myPlan, s) : null,
@@ -595,11 +638,46 @@ async function createApp(opts = {}) {
     const a = (await authenticate(req, 'admin')); ownerOnly(a);
     const clean = validateGroup(params.group, body.value);
     if (clean.trial_plan_id) await planExists(clean.trial_plan_id);
-    const merged = { ...db.getSettings()[params.group], ...clean };
+    const prev = (await db.getSettings())[params.group];
+    const merged = { ...prev, ...clean };
+    if (params.group === 'ui') merged.version = (Number(prev.version) || 0) + 1;
     if (params.group === 'update' && merged.min_version_code > merged.latest_version_code) throw bad('min_version_code cannot exceed latest_version_code', 'min_version_code');
     (await db.setSettingGroup(params.group, merged));
     (await db.audit(a, 'settings.' + params.group, params.group, clean));
     return { [params.group]: merged };
+  });
+
+  // uploaded images (logo, hero art, custom icons). Stored in the database because serverless has no disk.
+  const ASSET_MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
+  route('GET', '/api/admin/assets', async ({ req }) => {
+    await authenticate(req, 'admin');
+    return { items: (await q.all('SELECT id,name,mime,size,created_at FROM assets ORDER BY created_at DESC LIMIT 200')).map((r) => ({ id: r.id, name: r.name, mime: r.mime, size: r.size, createdAt: r.created_at, url: '/api/v1/assets/' + r.id })) };
+  });
+  route('POST', '/api/admin/assets', async ({ req, body }) => {
+    const a = await authenticate(req, 'admin'); ownerOnly(a);
+    const mime = String(body.mime || '');
+    if (!ASSET_MIME[mime]) throw bad('Only PNG, JPEG, WebP or SVG images', 'mime');
+    const data = String(body.data || '').replace(/^data:[^,]*,/, '');
+    if (!/^[A-Za-z0-9+/=]+$/.test(data) || !data) throw bad('data must be base64', 'data');
+    const bytes = Buffer.from(data, 'base64');
+    if (bytes.length > 700e3) throw bad('Image is larger than 700 KB', 'data');
+    if (mime === 'svg' || mime === 'image/svg+xml') { const t = bytes.toString('utf8'); if (/<\s*(script|foreignObject|iframe)|on[a-z]+\s*=|javascript:/i.test(t)) throw bad('SVG contains disallowed markup', 'data'); }
+    const id = U.uid('img').replace(/[^A-Za-z0-9_-]/g, '');
+    await q.run('INSERT INTO assets(id,name,mime,size,data,created_at) VALUES(?,?,?,?,?,?)', id, str(body.name, { field: 'name', max: 80 }) || 'image', mime, bytes.length, bytes.toString('base64'), U.now());
+    await db.audit(a, 'asset.upload', id, { mime, size: bytes.length });
+    return { status: 201, body: { asset: { id, name: body.name || 'image', mime, size: bytes.length, url: '/api/v1/assets/' + id } } };
+  });
+  route('DELETE', '/api/admin/assets/:id', async ({ req, params }) => {
+    const a = await authenticate(req, 'admin'); ownerOnly(a);
+    const r = await q.run('DELETE FROM assets WHERE id=?', params.id);
+    if (!r.changes) throw new HttpError(404, 'not_found', 'Asset not found');
+    await db.audit(a, 'asset.delete', params.id);
+    return { deleted: true };
+  });
+  route('GET', '/api/v1/assets/:id', async ({ params }) => {   // public, unguessable id, immutable
+    const r = await q.one('SELECT mime,data FROM assets WHERE id=?', params.id);
+    if (!r) throw new HttpError(404, 'not_found', 'Asset not found');
+    return { raw: true, status: 200, headers: { 'Content-Type': r.mime, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }, body: Buffer.from(r.data, 'base64') };
   });
 
   // notices / broadcast (targeted, schedulable, with read state)
@@ -662,19 +740,20 @@ async function createApp(opts = {}) {
     'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
     'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
   };
+  const PREVIEW_HEADERS = { 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'none'; frame-ancestors 'self'" };
   function send(res, status, obj, extra = {}) {
     const b = JSON.stringify(obj);
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...secHeaders, ...extra });
     res.end(b);
   }
-  function readBody(req) {
+  function readBody(req, limit = 100e3) {
     return new Promise((resolve, reject) => {
       if (req.body !== undefined && req.body !== null && !req.readable) { // some hosts pre-parse the body
         let b = req.body; if (Buffer.isBuffer(b)) b = b.toString(); if (typeof b === 'string') { if (!b) return resolve({}); try { b = JSON.parse(b); } catch { return reject(bad('Body must be a JSON object')); } }
         return b && typeof b === 'object' && !Array.isArray(b) ? resolve(b) : reject(bad('Body must be a JSON object'));
       }
       let n = 0; const chunks = [];
-      req.on('data', (c) => { n += c.length; if (n > 100e3) { reject(new HttpError(413, 'too_large', 'Body too large')); req.destroy(); } else chunks.push(c); });
+      req.on('data', (c) => { n += c.length; if (n > limit) { reject(new HttpError(413, 'too_large', 'Body too large')); req.destroy(); } else chunks.push(c); });
       req.on('end', () => {
         if (!chunks.length) return resolve({});
         try { const o = JSON.parse(Buffer.concat(chunks).toString()); resolve(o && typeof o === 'object' && !Array.isArray(o) ? o : (() => { throw 0; })()); }
@@ -687,7 +766,8 @@ async function createApp(opts = {}) {
     let rel = pathname === '/' || pathname === '/admin' ? '/index.html' : pathname;
     const file = path.normalize(path.join(PUB, rel));
     if (!file.startsWith(PUB + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404, secHeaders); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ...secHeaders });
+    const hdr = rel.startsWith('/preview/') ? { ...secHeaders, ...PREVIEW_HEADERS } : secHeaders;   // the panel frames its own preview page
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ...hdr });
     fs.createReadStream(file).pipe(res);
   }
 
@@ -716,7 +796,7 @@ async function createApp(opts = {}) {
         matched = r; r.keys.forEach((k, i) => (params[k] = decodeURIComponent(m[i + 1]))); break;
       }
       if (!matched) throw pathOk ? new HttpError(405, 'method_not_allowed', 'Method not allowed') : new HttpError(404, 'not_found', 'No such endpoint');
-      const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) ? await readBody(req) : {};
+      const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) ? await readBody(req, url.pathname === '/api/admin/assets' ? 1.1e6 : 100e3) : {};
       const out = await matched.handler({ req, res, url, params, body });
       if (out && out.raw) { res.writeHead(out.status || 200, { ...out.headers, ...secHeaders }); res.end(out.body); }
       else if (out && out.status && out.body) send(res, out.status, out.body); else send(res, 200, out);
