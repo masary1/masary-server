@@ -155,12 +155,31 @@ async function createApp(opts = {}) {
 
   // ---------- settings validation ----------
   const HEX = /^#[0-9a-fA-F]{6}$/;
+  // support contact links: stored and served as full https links, '' means "no button"
+  function waLink(v) {
+    v = String(v || '').trim(); if (!v) return '';
+    let d = ''; const m = v.match(/(?:wa\.me\/|[?&]phone=)\+?(\d+)/i);
+    d = m ? m[1] : v.replace(/[\s\-().+]/g, '');
+    if (!/^\d+$/.test(d)) return null;
+    if (d.startsWith('00')) d = d.slice(2); else if (/^01\d{9}$/.test(d)) d = '20' + d.slice(1);
+    return d.length >= 10 && d.length <= 15 ? 'https://wa.me/' + d : null;
+  }
+  function tgLink(v) {
+    v = String(v || '').trim(); if (!v) return '';
+    const u = v.replace(/^https?:\/\//i, '').replace(/^(www\.)?(t|telegram)\.me\//i, '').replace(/^@/, '').split(/[/?#]/)[0];
+    return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(u) ? 'https://t.me/' + u : null;
+  }
   function validateGroup(group, val) {
     if (!val || typeof val !== 'object' || Array.isArray(val)) throw bad('value must be an object', group);
     const out = {};
     for (const [k, v] of Object.entries(val)) {
       if (!/^[a-zA-Z][a-zA-Z0-9_]{1,40}$/.test(k)) throw bad('bad key ' + k, k);
-      if (group === 'content') { if (typeof v !== 'string' || v.length > 1000) throw bad(k + ' must be text up to 1000 chars', k); out[k] = v; }
+      if (group === 'content') {
+        if (typeof v !== 'string' || v.length > 1000) throw bad(k + ' must be text up to 1000 chars', k);
+        if (k === 'support_whatsapp') { const l = waLink(v); if (l === null) throw bad('support_whatsapp must be a phone number or a wa.me link', k); out[k] = l; }
+        else if (k === 'support_telegram') { const l = tgLink(v); if (l === null) throw bad('support_telegram must be a username (5-32 letters, digits, _) or a t.me link', k); out[k] = l; }
+        else out[k] = v;
+      }
       else if (group === 'ui') { out[k] = validateUi(k, v); }
       else if (group === 'flags') { if (typeof v !== 'boolean') throw bad(k + ' must be true/false', k); out[k] = v; }
       else if (group === 'theme') { if (typeof v !== 'string' || !HEX.test(v)) throw bad(k + ' must be a #RRGGBB colour', k); out[k] = v; }
@@ -342,7 +361,7 @@ async function createApp(opts = {}) {
     const an = s.announcement;
     return {
       serverTime: U.now(),
-      content: s.content, flags: s.flags, theme: s.theme,
+      content: { ...s.content, support_whatsapp: waLink(s.content.support_whatsapp) || '', support_telegram: tgLink(s.content.support_telegram) || '' }, flags: s.flags, theme: s.theme,
       announcement: an.enabled && an.text ? { text: an.text, link: an.link || '', style: an.style } : null,
       maintenance: s.flags.maintenance_mode ? { message: s.content.maintenance_message } : null,
       update: { latestVersionCode: s.update.latest_version_code, minVersionCode: s.update.min_version_code,
@@ -893,6 +912,7 @@ async function createApp(opts = {}) {
   }
   function serveStatic(req, res, pathname) {
     let rel = pathname === '/' || pathname === '/admin' ? '/index.html' : pathname;
+    if (/^\/(terms|privacy)\/?$/.test(pathname)) rel = '/' + pathname.replace(/\//g, '') + '/index.html';
     const file = path.normalize(path.join(PUB, rel));
     if (!file.startsWith(PUB + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404, secHeaders); return res.end('Not found'); }
     const hdr = rel.startsWith('/preview/') ? { ...secHeaders, ...PREVIEW_HEADERS } : secHeaders;   // the panel frames its own preview page

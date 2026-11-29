@@ -77,6 +77,24 @@ const { createApp } = require('../src/server');
   r = await O('GET', '/backup.json'); const bk = r.body, raw = JSON.stringify(r.body);
   ok('backup has data and no password hashes', bk.accounts.length >= 5 && bk.plans.length >= 3 && bk.payments.length === 2 && !raw.includes('password_hash') && !raw.includes('passwordHash') && !raw.includes('$'));
   ok('owner demotes an admin', (await O('PATCH', '/accounts/' + (await O('GET', '/accounts?role=admin')).body.items[0].id, { role: 'user' })).status === 200 && (await call('GET', '/api/admin/me', null, AT)).status === 401);
+  for (const pth of ['/terms', '/terms/', '/privacy', '/privacy/']) { r = await call('GET', pth); ok('public page ' + pth, r.status === 200 && /text\/html/.test(r.headers.get('content-type')) && r.body.includes('dir="rtl"')); }
+  ok('terms and privacy link to each other and mark placeholders', (await call('GET', '/terms')).body.includes('/privacy/') && (await call('GET', '/privacy')).body.includes('class="ph"'));
+  ok('legal assets served', (await call('GET', '/legal.css')).status === 200 && (await call('GET', '/legal.js')).status === 200);
+  // support contacts
+  let cc = (await call('GET', '/api/v1/app/config')).body.content;
+  ok('support_whatsapp/telegram default to empty strings', cc.support_whatsapp === '' && cc.support_telegram === '');
+  const sc = (v) => O('PUT', '/settings/content', { value: v });
+  r = await sc({ support_whatsapp: '01007114599', support_telegram: '@Masary_Support' }); cc = (await call('GET', '/api/v1/app/config')).body.content;
+  ok('local Egyptian number normalised to wa.me', cc.support_whatsapp === 'https://wa.me/201007114599' && cc.support_telegram === 'https://t.me/Masary_Support');
+  await sc({ support_whatsapp: '+20 100 711 4599', support_telegram: 'https://t.me/Masary_Support?start=1' }); cc = (await call('GET', '/api/v1/app/config')).body.content;
+  ok('international format and t.me link normalised', cc.support_whatsapp === 'https://wa.me/201007114599' && cc.support_telegram === 'https://t.me/Masary_Support');
+  await sc({ support_whatsapp: 'https://wa.me/201007114599?text=hi' }); cc = (await call('GET', '/api/v1/app/config')).body.content;
+  ok('wa.me link keeps digits only', cc.support_whatsapp === 'https://wa.me/201007114599');
+  ok('bad whatsapp rejected', (await sc({ support_whatsapp: 'call me' })).status === 400);
+  ok('bad telegram rejected', (await sc({ support_telegram: 'a b' })).status === 400);
+  ok('invalid values were not saved', (await call('GET', '/api/v1/app/config')).body.content.support_whatsapp === 'https://wa.me/201007114599');
+  await sc({ support_whatsapp: '', support_telegram: '' }); cc = (await call('GET', '/api/v1/app/config')).body.content;
+  ok('empty values mean no button', cc.support_whatsapp === '' && cc.support_telegram === '');
   console.log(passed + ' admin checks passed');
   server.close(); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

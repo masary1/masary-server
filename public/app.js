@@ -349,7 +349,7 @@
 
   // ---------- settings ----------
   const FLAGS = { allow_registration: 'السماح بتسجيل حسابات جديدة', maintenance_mode: 'وضع الصيانة (يمنع المستخدمين من الدخول)', allow_self_upgrade: 'السماح للمستخدم بتفعيل الباقة المدفوعة بنفسه (بدون دفع، لا تفعّله)', enable_budgets: 'الميزانيات', enable_reports: 'التقارير', enable_export: 'تصدير البيانات', enable_wallets: 'المحافظ', enable_dark_mode: 'الوضع الداكن' };
-  const TXT = { app_name: 'اسم التطبيق (عربي)', app_name_en: 'اسم التطبيق (إنجليزي)', welcome_title: 'عنوان شاشة الترحيب', welcome_subtitle: 'وصف شاشة الترحيب', about: 'عن التطبيق', support_phone: 'هاتف الدعم', support_email: 'إيميل الدعم', terms_url: 'رابط الشروط', privacy_url: 'رابط الخصوصية', suspended_message: 'رسالة الحساب الموقوف', expired_message: 'رسالة انتهاء الاشتراك', maintenance_message: 'رسالة الصيانة' };
+  const TXT = { app_name: 'اسم التطبيق (عربي)', app_name_en: 'اسم التطبيق (إنجليزي)', welcome_title: 'عنوان شاشة الترحيب', welcome_subtitle: 'وصف شاشة الترحيب', about: 'عن التطبيق', support_phone: 'هاتف الدعم', support_whatsapp: 'واتساب الدعم (رقم أو رابط wa.me، سيبه فاضي لإخفاء الزرار)', support_telegram: 'تليجرام الدعم (يوزر أو رابط t.me، سيبه فاضي لإخفاء الزرار)', support_email: 'إيميل الدعم', terms_url: 'رابط الشروط', privacy_url: 'رابط الخصوصية', suspended_message: 'رسالة الحساب الموقوف', expired_message: 'رسالة انتهاء الاشتراك', maintenance_message: 'رسالة الصيانة' };
   const COL = { primary: 'الأساسي (الكحلي)', accent: 'التمييز (الأخضر)', accent2: 'تمييز ثانوي', background: 'الخلفية', muted: 'النص الثانوي' };
   let settingsTab = 'content';
   async function settings() {

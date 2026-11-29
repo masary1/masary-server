@@ -10,7 +10,7 @@ const DEFAULT_SETTINGS = {
     app_name: 'مصاري', app_name_en: 'MASARY',
     welcome_title: 'أهلاً بيك في مصاري', welcome_subtitle: 'سجّل مصاريفك وتحكم في فلوسك',
     about: 'مصاري تطبيق لتتبع المصروفات والميزانيات.',
-    support_phone: '', support_email: '', terms_url: '', privacy_url: '',
+    support_phone: '', support_email: '', support_whatsapp: '', support_telegram: '', terms_url: '', privacy_url: '',
     suspended_message: 'تم إيقاف حسابك. تواصل مع الدعم.',
     maintenance_message: 'التطبيق تحت الصيانة حالياً، حاول بعد شوية.',
     expired_message: 'انتهى اشتراكك. جدّد للاستمرار.'
