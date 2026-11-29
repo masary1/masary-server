@@ -694,6 +694,17 @@ async function createApp(opts = {}) {
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x');
+      // CORS for the app's WebView (its page origin is file:// or similar, so every call is cross-origin).
+      // Only the app API and health are opened; /api/admin stays same-origin. Auth is a Bearer token, never cookies, so '*' is safe.
+      const appApi = url.pathname === '/api/health' || url.pathname.startsWith('/api/v1/');
+      if (appApi) {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        res.setHeader('Access-Control-Max-Age', '86400');
+        res.setHeader('Vary', 'Origin');
+      }
+      if (req.method === 'OPTIONS' && url.pathname.startsWith('/api/')) { res.writeHead(204, { ...secHeaders, 'Content-Length': '0' }); return res.end(); }
       if (!url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, secHeaders); return res.end(); }
         return serveStatic(req, res, decodeURIComponent(url.pathname));
