@@ -15,6 +15,7 @@
     return e;
   };
   const AR = {
+    'payment.record': 'تسجيل دفعة', 'payment.delete': 'مسح دفعة', 'account.bulk': 'إجراء جماعي', 'account.activate': 'تفعيل باقة بدفعة', 'account.extend': 'تمديد اشتراك', 'payments.export': 'تصدير المدفوعات', 'accounts.export': 'تصدير المشتركين', 'audit.export': 'تصدير السجل', 'backup.export': 'نسخة احتياطية', 'settings.billing': 'تعديل الاشتراكات والتجربة', 'settings.announcement': 'تعديل شريط الإعلان', 'settings.ui': 'تعديل تخصيص التطبيق',
     owner: 'المالك', admin: 'مدير', user: 'مستخدم', active: 'نشط', suspended: 'موقوف',
     'account.create': 'إنشاء حساب', 'account.register': 'تسجيل مستخدم جديد', 'account.update': 'تعديل حساب', 'account.suspended': 'إيقاف حساب', 'account.active': 'تفعيل حساب',
     'account.delete': 'حذف حساب', 'account.reset_password': 'إعادة تعيين كلمة السر', 'account.self_delete': 'حذف المستخدم لحسابه', 'plan.create': 'إنشاء باقة', 'plan.update': 'تعديل باقة', 'plan.delete': 'حذف باقة',
@@ -84,7 +85,7 @@
   }
 
   // ---------- shell ----------
-  const NAV = [['#/', '●', 'نظرة عامة'], ['#/accounts', '●', 'المشتركين'], ['#/plans', '●', 'الباقات'], ['#/codes', '●', 'أكواد الخصم'], ['#/payments', '●', 'المدفوعات'], ['#/settings', '●', 'إعدادات التطبيق'], ['#/customize', '●', 'تخصيص التطبيق'], ['#/broadcast', '●', 'الإشعارات'], ['#/audit', '●', 'سجل العمليات']];
+  const NAV = [['#/', '●', 'نظرة عامة'], ['#/accounts', '●', 'المشتركين'], ['#/plans', '●', 'الباقات'], ['#/codes', '●', 'أكواد الخصم'], ['#/payments', '●', 'المدفوعات'], ['#/settings', '●', 'إعدادات التطبيق'], ['#/customize', '●', 'تخصيص التطبيق'], ['#/broadcast', '●', 'الإشعارات'], ['#/team', '●', 'الفريق والصلاحيات'], ['#/audit', '●', 'سجل العمليات']];
   function shell(active, title, content, actions) {
     const side = h('aside', { class: 'side' },
       h('div', { class: 'brand' }, h('img', { src: 'logo-1x.png', srcset: 'logo-1x.png 1x, logo.png 2x', alt: 'مصاري' })),
@@ -97,6 +98,7 @@
   const loading = () => h('div', { class: 'empty' }, 'جارٍ التحميل…');
   const isOwner = () => S.me.role === 'owner';
 
+  const barChart = (rows, val, label, fmt) => { const mx = Math.max(1, ...rows.map((r) => r[val])); return h('div', { class: 'bars' }, rows.map((r) => h('div', { class: 'b', title: label(r) + ': ' + (fmt ? fmt(r[val]) : r[val]) }, h('em', {}, r[val] ? (fmt ? fmt(r[val]) : r[val]) : ''), h('i', { style: `height:${Math.max(3, (r[val] / mx) * 100)}%` }), h('span', {}, label(r))))); };
   // ---------- overview ----------
   async function overview() {
     mount(shell('#/', 'نظرة عامة', loading()));
@@ -107,6 +109,10 @@
     const hb = (rows, k) => { const m = Math.max(1, ...rows.map((r) => r.count)); return rows.length ? rows.map((r) => h('div', { class: 'hbar' }, h('div', { class: 't' }, h('span', {}, r[k]), h('b', {}, num(r.count))), h('div', { class: 'tr' }, h('i', { style: `width:${(r.count / m) * 100}%` })))) : h('div', { class: 'muted' }, 'لا توجد بيانات'); };
     mount(shell('#/', 'نظرة عامة', h('div', {},
       h('div', { class: 'grid stats' }, stat('navy', 'إجمالي الحسابات', st.total), stat('', 'نشط', st.active), stat('red', 'موقوف', st.suspended), stat('lime', 'جدد آخر ٧ أيام', st.newLast7), stat('navy', 'نشطين آخر ٧ أيام', st.activeLast7), stat('', 'في فترة تجربة', st.trials), stat('red', 'اشتراكات بتنتهي خلال ٧ أيام', st.expiringSoon), stat('lime', 'إيراد آخر ٣٠ يوم (يدوي)', st.revenue30), stat('', 'سلة المحذوفات', st.deleted)),
+      h('div', { class: 'grid stats' }, stat('', 'دخل الشهر (تقديري MRR)', st.mrr), stat('navy', 'مشتركين مدفوعين نشطين', st.paidActive), stat('lime', 'دخل آخر ٣٠ يوم', st.revenue30), stat('', 'نسبة التحويل لمدفوع %', st.conversionPct)),
+      h('div', { class: 'grid two' }, h('div', { class: 'card' }, h('h3', {}, 'الدخل اليومي (آخر ٣٠ يوم)'), barChart(st.revenueDaily, 'total', (r) => r.date.slice(8), (v) => num(Math.round(v)))),
+        h('div', { class: 'card' }, h('h3', {}, 'الدخل الشهري (آخر ٦ شهور)'), barChart(st.revenueMonthly, 'total', (r) => r.month.slice(5), (v) => num(Math.round(v))))),
+      h('div', { class: 'card', style: 'margin:14px 0' }, h('h3', {}, 'المستخدمين النشطين يومياً (آخر ظهور، ١٤ يوم)'), barChart(st.activeDaily, 'count', (r) => r.date.slice(8))),
       h('div', { class: 'grid two' }, h('div', { class: 'card' }, h('h3', {}, 'التسجيلات الجديدة (آخر ١٤ يوم)'), chart),
         h('div', { class: 'card' }, h('h3', {}, 'المشتركين حسب الباقة'), hb(st.byPlan, 'name'))),
       h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, 'إصدارات التطبيق على الأجهزة'), hb(st.byVersion, 'version')))));
@@ -116,8 +122,19 @@
   const Q = { q: '', status: '', role: '', plan: '', tag: '', view: '', page: 1 };
   const qs = (extra = {}) => new URLSearchParams({ ...(Q.q && { q: Q.q }), ...(Q.status && { status: Q.status }), ...(Q.role && { role: Q.role }), ...(Q.plan && { plan: Q.plan }), ...(Q.tag && { tag: Q.tag }),
     ...(Q.view === 'trash' && { deleted: 1 }), ...(Q.view === 'expiring' && { expiring: 1 }), ...(Q.view === 'trial' && { trial: 1 }), ...extra });
+  const SEL = new Set();
   async function accounts() {
-    const list = h('div', {});
+    const list = h('div', {}); const bulkBar = h('div', { class: 'card cus-hint bulk hidden' });
+    const drawBulk = () => {
+      bulkBar.classList.toggle('hidden', !SEL.size);
+      const go = (title, extra, body) => modal(title, body || h('p', {}, `هيتطبق على ${SEL.size} مشترك. الحسابات الإدارية بتتخطى.`), (close) => [h('button', { class: 'btn green', onclick: async () => { const r = await run(() => api('POST', '/accounts/bulk', { ids: [...SEL], ...extra() })); if (r) { toast(`تم على ${r.done} وتخطي ${r.skipped}`); SEL.clear(); close(); accounts(); } } }, 'تأكيد'), h('button', { class: 'btn ghost', onclick: close }, 'إلغاء')]);
+      bulkBar.replaceChildren(h('b', {}, `${SEL.size} محدد`), h('div', { class: 'row-actions', style: 'margin:0' },
+        h('button', { class: 'btn ghost sm', onclick: () => go('إيقاف المحددين', () => ({ action: 'suspend' })) }, 'إيقاف'), h('button', { class: 'btn ghost sm', onclick: () => go('تفعيل المحددين', () => ({ action: 'unsuspend' })) }, 'تفعيل'),
+        h('button', { class: 'btn ghost sm', onclick: () => { const d = inp({ type: 'number', min: 1, value: 30, dir: 'ltr' }); go('تمديد الاشتراك', () => ({ action: 'extend', days: Number(d.value) }), h('div', {}, field('عدد الأيام', d))); } }, 'تمديد'),
+        h('button', { class: 'btn ghost sm', onclick: () => { const t = inp({ placeholder: 'اسم الوسم' }); go('إضافة وسم', () => ({ action: 'tag', tag: t.value }), h('div', {}, field('الوسم', t))); } }, 'وسم'),
+        h('button', { class: 'btn ghost sm', onclick: () => { const p = h('select', { class: 'i' }, S.plans.map((x) => h('option', { value: x.id }, x.nameAr))); go('نقل لباقة (من غير دفع أو تمديد)', () => ({ action: 'plan', planId: p.value }), h('div', {}, field('الباقة', p))); } }, 'نقل لباقة'),
+        h('button', { class: 'btn ghost sm', onclick: () => { SEL.clear(); drawBulk(); render(); } }, 'إلغاء التحديد')));
+    };
     const render = async () => {
       list.replaceChildren(loading());
       const d = await api('GET', '/accounts?' + qs({ limit: 15, page: Q.page }));
@@ -125,8 +142,9 @@
       list.replaceChildren(
         h('div', { class: 'muted small', style: 'margin-bottom:8px' }, `${num(d.total)} حساب`),
         d.items.length ? h('div', { class: 'tblwrap' }, h('table', { class: 'tbl' },
-          h('thead', {}, h('tr', {}, ['الاسم', 'الهاتف / الإيميل', 'الدور', 'الحالة', 'الباقة', 'الانتهاء', 'الوسوم', 'آخر نشاط'].map((t) => h('th', {}, t)))),
+          h('thead', {}, h('tr', {}, h('th', {}, h('input', { type: 'checkbox', title: 'تحديد الصفحة', checked: d.items.every((a) => SEL.has(a.id)), onclick: (e) => { d.items.filter((a) => a.role === 'user').forEach((a) => (e.target.checked ? SEL.add(a.id) : SEL.delete(a.id))); drawBulk(); render(); } })), ...['الاسم', 'الهاتف / الإيميل', 'الدور', 'الحالة', 'الباقة', 'الانتهاء', 'الوسوم', 'آخر نشاط'].map((t) => h('th', {}, t)))),
           h('tbody', {}, d.items.map((a) => h('tr', { class: 'click', onclick: () => (location.hash = '#/accounts/' + a.id) },
+            h('td', { onclick: (e) => e.stopPropagation() }, a.role === 'user' ? h('input', { type: 'checkbox', checked: SEL.has(a.id), onclick: (e) => { e.target.checked ? SEL.add(a.id) : SEL.delete(a.id); drawBulk(); } }) : null),
             h('td', {}, h('span', { class: 'avatar' }, [...a.name][0]), a.name),
             h('td', { dir: 'ltr', style: 'text-align:right' }, a.phone || a.email || '—'),
             h('td', {}, badge(a.role, AR[a.role])), h('td', {}, badge(a.status, AR[a.status]), a.suspendReason === 'expired' ? h('div', { class: 'muted small' }, 'انتهى الاشتراك') : null),
@@ -142,10 +160,10 @@
     const tools = h('div', { class: 'tools' }, search, tag,
       sel('status', [['', 'كل الحالات'], ['active', 'نشط'], ['suspended', 'موقوف']]), sel('role', [['', 'كل الأدوار'], ['owner', 'المالك'], ['admin', 'مدير'], ['user', 'مستخدم']]),
       sel('plan', [['', 'كل الباقات'], ...S.plans.map((p) => [p.id, p.nameAr])]));
-    mount(shell('#/accounts', 'المشتركين', h('div', {}, chips, tools, list), h('div', { class: 'actions' },
+    mount(shell('#/accounts', 'المشتركين', h('div', {}, chips, tools, bulkBar, list), h('div', { class: 'actions' },
       h('button', { class: 'btn ghost', onclick: () => run(() => download('/accounts/export.csv?' + qs(), 'masary-subscribers.csv'), 'تم تصدير الملف بنفس الفلاتر الحالية') }, 'تصدير CSV'),
       h('button', { class: 'btn green', onclick: addAccount }, '＋ إضافة حساب'))));
-    render();
+    render(); drawBulk();
   }
   function addAccount() {
     const name = inp({ placeholder: 'الاسم' }), phone = inp({ dir: 'ltr', placeholder: '+20…' }), email = inp({ dir: 'ltr', type: 'email' }), pw = inp({ type: 'password', dir: 'ltr', placeholder: 'اتركه فاضي لتوليد كلمة سر مؤقتة' });
@@ -292,13 +310,41 @@
   }
 
   // ---------- payments ----------
+  const PQ = { q: '', method: '', from: '', to: '' };
+  const pqs = () => new URLSearchParams(Object.fromEntries(Object.entries(PQ).filter(([, v]) => v)));
+  function recordPayment(done) {
+    const search = inp({ placeholder: 'ابحث عن المشترك بالاسم أو الهاتف…' }), pick = h('select', { class: 'i', size: 4 }), amount = inp({ type: 'number', step: '0.01', dir: 'ltr', placeholder: 'المبلغ (سالب = استرداد)' });
+    const method = h('select', { class: 'i' }, Object.entries(METHOD).map(([k, t]) => h('option', { value: k }, t))), date = inp({ type: 'date', value: toDay(new Date().toISOString()), max: toDay(new Date().toISOString()) }), note = inp({ placeholder: 'ملاحظة (رقم إيصال، تحويل من…)' });
+    let tm; search.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(async () => { const r = await api('GET', '/accounts?limit=8&role=user&q=' + encodeURIComponent(search.value)); pick.replaceChildren(...r.items.map((a) => h('option', { value: a.id }, `${a.name} · ${a.phone || a.email || ''}`))); if (r.items.length) pick.value = r.items[0].id; }, 250); });
+    modal('تسجيل دفعة', h('div', {}, h('p', { class: 'muted small' }, 'تسجل مبلغ بدون ما تغيّر باقة المشترك أو تاريخ انتهائه. للتفعيل مع تمديد استخدم زر "تفعيل باقة" في صفحة المشترك.'), field('المشترك', h('div', {}, search, pick)), field('المبلغ', amount), field('الطريقة', method), field('التاريخ', date), field('ملاحظة', note)), (close) => [
+      h('button', { class: 'btn green', onclick: async () => {
+        if (!pick.value) return toast('اختار المشترك الأول', true);
+        const r = await run(() => api('POST', '/payments', { accountId: pick.value, amount: Number(amount.value), method: method.value, note: note.value, date: date.value ? new Date(date.value + 'T12:00:00').toISOString() : undefined }), 'اتسجلت الدفعة');
+        if (r) { close(); done(); }
+      } }, 'تسجيل'), h('button', { class: 'btn ghost', onclick: close }, 'إلغاء')]);
+  }
   async function payments() {
     mount(shell('#/payments', 'المدفوعات', loading()));
-    const { items } = await api('GET', '/payments');
-    mount(shell('#/payments', 'المدفوعات', h('div', {}, h('p', { class: 'muted' }, 'الدفعات اللي اتسجلت يدوياً من شاشة الحساب (كاش / تحويل / إيصال).'),
-      items.length ? h('div', { class: 'tblwrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['التاريخ', 'الحساب', 'الباقة', 'المبلغ', 'الطريقة', 'ملاحظة', 'بواسطة'].map((t) => h('th', {}, t)))),
-        h('tbody', {}, items.map((p) => h('tr', { class: 'click', onclick: () => (location.hash = '#/accounts/' + p.accountId) }, h('td', { class: 'small' }, fmtDate(p.createdAt)), h('td', {}, p.accountName), h('td', {}, planName(p.planId)), h('td', {}, h('b', {}, money(p.amount, p.currency))), h('td', {}, METHOD[p.method]), h('td', { class: 'small muted' }, p.note), h('td', { class: 'small muted' }, p.createdBy))))))
-        : h('div', { class: 'card empty' }, 'لا توجد مدفوعات مسجلة'))));
+    const box = h('div', {});
+    const render = async () => {
+      box.replaceChildren(loading());
+      const { items, count, totals } = await api('GET', '/payments?' + pqs());
+      const mm = Math.max(1, ...Object.values(totals.byMethod));
+      box.replaceChildren(
+        h('div', { class: 'grid stats' }, h('div', { class: 'stat lime' }, h('small', {}, 'إجمالي المدفوعات (حسب الفلتر)'), h('strong', {}, num(Math.round(totals.total)))), h('div', { class: 'stat navy' }, h('small', {}, 'عدد الدفعات'), h('strong', {}, num(count))), h('div', { class: 'stat' }, h('small', {}, 'متوسط الدفعة'), h('strong', {}, num(Math.round(totals.average))))),
+        h('div', { class: 'grid two', style: 'margin:14px 0' }, h('div', { class: 'card' }, h('h3', {}, 'حسب طريقة الدفع'), Object.keys(totals.byMethod).length ? Object.entries(totals.byMethod).map(([k, v]) => h('div', { class: 'hbar' }, h('div', { class: 't' }, h('span', {}, METHOD[k] || k), h('b', {}, num(Math.round(v)))), h('div', { class: 'tr' }, h('i', { style: `width:${(Math.abs(v) / mm) * 100}%` })))) : h('div', { class: 'muted' }, 'لا يوجد')),
+          h('div', { class: 'card' }, h('h3', {}, 'حسب الشهر'), totals.months.length ? barChart(totals.months, 'total', (r) => r.month.slice(2), (v) => num(Math.round(v))) : h('div', { class: 'muted' }, 'لا يوجد'))),
+        items.length ? h('div', { class: 'tblwrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['التاريخ', 'الحساب', 'الباقة', 'المبلغ', 'الطريقة', 'ملاحظة', 'بواسطة', ''].map((t) => h('th', {}, t)))),
+          h('tbody', {}, items.map((p) => h('tr', { class: 'click', onclick: () => (location.hash = '#/accounts/' + p.accountId) }, h('td', { class: 'small' }, fmtDate(p.createdAt)), h('td', {}, p.accountName), h('td', {}, planName(p.planId)), h('td', {}, h('b', { style: p.amount < 0 ? 'color:var(--red)' : '' }, money(p.amount, p.currency))), h('td', {}, METHOD[p.method]), h('td', { class: 'small muted' }, p.note), h('td', { class: 'small muted' }, p.createdBy),
+            h('td', {}, isOwner() ? h('button', { class: 'btn ghost sm', onclick: async (e) => { e.stopPropagation(); if (!confirm(`تمسح دفعة ${money(p.amount)} من ${p.accountName}؟ ده بيمسحها من السجل بس ومش بيغيّر اشتراك المشترك.`)) return; if (await run(() => api('DELETE', '/payments/' + p.id), 'اتمسحت الدفعة')) render(); } }, 'مسح') : null)))))) : h('div', { class: 'card empty' }, 'لا توجد مدفوعات مطابقة'));
+    };
+    let tm; const q = h('input', { class: 'i search', placeholder: 'ابحث بالاسم أو الملاحظة…' }); q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { PQ.q = q.value; render(); }, 300); });
+    const method = h('select', { class: 'i', onchange: () => { PQ.method = method.value; render(); } }, h('option', { value: '' }, 'كل الطرق'), Object.entries(METHOD).map(([k, t]) => h('option', { value: k }, t)));
+    const from = inp({ type: 'date', title: 'من', onchange: () => { PQ.from = from.value; render(); } }), to = inp({ type: 'date', title: 'إلى', onchange: () => { PQ.to = to.value; render(); } });
+    mount(shell('#/payments', 'المدفوعات', h('div', {}, h('div', { class: 'tools' }, q, method, h('span', { class: 'muted small' }, 'من'), from, h('span', { class: 'muted small' }, 'إلى'), to), box), h('div', { class: 'actions' },
+      h('button', { class: 'btn ghost', onclick: () => run(() => download('/payments/export.csv?' + pqs(), 'masary-payments.csv'), 'تم تصدير الدفعات') }, 'تصدير CSV'),
+      h('button', { class: 'btn green', onclick: () => recordPayment(render) }, '＋ تسجيل دفعة'))));
+    render();
   }
 
   // ---------- settings ----------
@@ -363,13 +409,49 @@
 
   // ---------- audit ----------
   let auditPage = 1;
+    const AQ = { action: '', actor: '', q: '', from: '', to: '' };
+  const aqs = (x = {}) => new URLSearchParams({ ...Object.fromEntries(Object.entries(AQ).filter(([, v]) => v)), ...x });
+  const GROUPS = [['', 'كل العمليات'], ['account', 'الحسابات'], ['payment', 'المدفوعات'], ['plan', 'الباقات'], ['code', 'أكواد الخصم'], ['settings', 'الإعدادات'], ['notice', 'الإشعارات'], ['login', 'تسجيل الدخول'], ['accounts.export', 'التصدير'], ['backup', 'النسخ الاحتياطي']];
+  const fv = (v) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  function auditDetail(r) {
+    const d = r.detail || {}, b = d.before || null, a = d.after || null;
+    const skip = new Set(['ip', 'before', 'after']);
+    const rows = [];
+    if (b) for (const k of Object.keys(b)) rows.push(h('div', { class: 'diff' }, h('b', {}, k + ': '), h('span', { class: 'old' }, fv(b[k])), ' ← ', h('span', { class: 'new' }, fv(a ? a[k] : d[k]))));
+    const rest = Object.entries(d).filter(([k]) => !skip.has(k) && !(b && k in b)).map(([k, v]) => `${k}: ${fv(v)}`).join(' · ');
+    return h('div', {}, rows, rest ? h('div', { class: 'muted' }, rest) : (rows.length ? null : r.target || ''));
+  }
   async function audit() {
     mount(shell('#/audit', 'سجل العمليات', loading()));
-    const d = await api('GET', '/audit?limit=30&page=' + auditPage); const pages = Math.max(1, Math.ceil(d.total / d.limit));
-    const det = (x) => x ? Object.entries(x).filter(([k]) => k !== 'ip').map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ') : '';
-    mount(shell('#/audit', 'سجل العمليات', h('div', {}, h('div', { class: 'tblwrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['الوقت', 'بواسطة', 'العملية', 'التفاصيل'].map((t) => h('th', {}, t)))),
-      h('tbody', {}, d.items.map((r) => h('tr', {}, h('td', { class: 'small muted', style: 'white-space:nowrap' }, new Date(r.ts).toLocaleString('ar-EG')), h('td', {}, r.actorName), h('td', {}, AR[r.action] || r.action), h('td', { class: 'small muted', dir: 'ltr', style: 'text-align:right;max-width:380px;overflow-wrap:anywhere' }, det(r.detail) || r.target || ''))))),
-    ), h('div', { class: 'pager' }, h('button', { class: 'btn ghost sm', disabled: auditPage <= 1, onclick: () => { auditPage--; audit(); } }, 'السابق'), h('span', { class: 'muted' }, `${auditPage} / ${pages}`), h('button', { class: 'btn ghost sm', disabled: auditPage >= pages, onclick: () => { auditPage++; audit(); } }, 'التالي')))));
+    const d = await api('GET', '/audit?' + aqs({ limit: 30, page: auditPage })); const pages = Math.max(1, Math.ceil(d.total / d.limit));
+    const sel = (key, opts) => h('select', { class: 'i', onchange: (e) => { AQ[key] = e.target.value; auditPage = 1; audit(); } }, opts.map(([v, t]) => h('option', { value: v, selected: AQ[key] === v }, t)));
+    const q = h('input', { class: 'i search', placeholder: 'ابحث في التفاصيل أو الاسم…', value: AQ.q }); q.addEventListener('change', () => { AQ.q = q.value; auditPage = 1; audit(); });
+    const from = inp({ type: 'date', value: AQ.from, onchange: (e) => { AQ.from = e.target.value; auditPage = 1; audit(); } }), to = inp({ type: 'date', value: AQ.to, onchange: (e) => { AQ.to = e.target.value; auditPage = 1; audit(); } });
+    mount(shell('#/audit', 'سجل العمليات', h('div', {}, h('div', { class: 'tools' }, q, sel('action', GROUPS), sel('actor', [['', 'كل المنفذين'], ...d.actors.map((x) => [x.id, x.name])]), h('span', { class: 'muted small' }, 'من'), from, h('span', { class: 'muted small' }, 'إلى'), to),
+      h('div', { class: 'muted small', style: 'margin:8px 0' }, `${num(d.total)} عملية`),
+      h('div', { class: 'tblwrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['الوقت', 'بواسطة', 'العملية', 'التفاصيل (قبل ← بعد)'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, d.items.map((r) => h('tr', {}, h('td', { class: 'small muted', style: 'white-space:nowrap' }, new Date(r.ts).toLocaleString('ar-EG')), h('td', {}, r.actorName), h('td', {}, AR[r.action] || r.action), h('td', { class: 'small', style: 'max-width:420px;overflow-wrap:anywhere' }, auditDetail(r)))))),
+      ), h('div', { class: 'pager' }, h('button', { class: 'btn ghost sm', disabled: auditPage <= 1, onclick: () => { auditPage--; audit(); } }, 'السابق'), h('span', { class: 'muted' }, `${auditPage} / ${pages}`), h('button', { class: 'btn ghost sm', disabled: auditPage >= pages, onclick: () => { auditPage++; audit(); } }, 'التالي'))),
+      isOwner() ? h('div', { class: 'actions' }, h('button', { class: 'btn ghost', onclick: () => run(() => download('/audit/export.csv?' + aqs(), 'masary-audit.csv'), 'تم تصدير السجل') }, 'تصدير CSV')) : null));
+  }
+
+  // ---------- team & permissions ----------
+  async function team() {
+    mount(shell('#/team', 'الفريق والصلاحيات', loading()));
+    const [o, a] = await Promise.all([api('GET', '/accounts?role=owner&limit=5'), api('GET', '/accounts?role=admin&limit=100')]);
+    const rows = [...o.items, ...a.items];
+    const can = (t, own, adm) => h('tr', {}, h('td', {}, t), h('td', {}, own ? '✔' : '—'), h('td', {}, adm ? '✔' : '—'));
+    mount(shell('#/team', 'الفريق والصلاحيات', h('div', {},
+      h('div', { class: 'card' }, h('h3', {}, 'فريق الإدارة'), h('div', { class: 'tblwrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['الاسم', 'الهاتف / الإيميل', 'الدور', 'الحالة', 'آخر نشاط', ''].map((t) => h('th', {}, t)))),
+        h('tbody', {}, rows.map((m) => h('tr', {}, h('td', {}, h('span', { class: 'avatar' }, [...m.name][0]), m.name), h('td', { dir: 'ltr', style: 'text-align:right' }, m.phone || m.email || '—'), h('td', {}, badge(m.role, AR[m.role])), h('td', {}, badge(m.status, AR[m.status])), h('td', { class: 'muted small' }, ago(m.lastActiveAt)),
+          h('td', {}, m.role === 'admin' && isOwner() ? h('div', { class: 'row-actions', style: 'margin:0' },
+            h('button', { class: 'btn ghost sm', onclick: () => (location.hash = '#/accounts/' + m.id) }, 'فتح'),
+            h('button', { class: 'btn ghost sm', onclick: async () => { if (!confirm(`تنزّل ${m.name} لمستخدم عادي؟ هيفقد الدخول للوحة.`)) return; if (await run(() => api('PATCH', '/accounts/' + m.id, { role: 'user' }), 'اتنزّل لمستخدم')) team(); } }, 'سحب الإدارة')) : null)))))),
+        isOwner() ? h('div', { class: 'row-actions' }, h('button', { class: 'btn green', onclick: addAccount }, '＋ إضافة مدير')) : h('p', { class: 'muted small' }, 'إدارة الفريق للمالك فقط.')),
+      h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, 'مين يقدر يعمل إيه'), h('div', { class: 'tblwrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['الصلاحية', 'المالك', 'المدير'].map((t) => h('th', {}, t)))), h('tbody', {},
+        can('عرض المشتركين والمدفوعات والسجل', 1, 1), can('تفعيل باقة، تمديد، إيقاف، تصفير كلمة سر، حذف (مستخدمين عاديين)', 1, 1), can('تسجيل دفعات وإجراءات جماعية', 1, 1), can('إرسال الإشعارات', 1, 1),
+        can('تعديل الباقات والأسعار والأكواد', 1, 0), can('إعدادات التطبيق والتخصيص والصيانة', 1, 0), can('إضافة مديرين أو سحب الإدارة', 1, 0), can('مسح دفعة من السجل', 1, 0), can('تصدير السجل والنسخة الاحتياطية', 1, 0))))),
+      isOwner() ? h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, 'نسخة احتياطية'), h('p', { class: 'muted small' }, 'ملف JSON فيه الحسابات (بدون كلمات السر) والباقات والإعدادات والأكواد والمدفوعات والإشعارات. خدها بشكل دوري.'), h('button', { class: 'btn', onclick: () => run(() => download('/backup.json', 'masary-backup.json'), 'تم تنزيل النسخة الاحتياطية') }, 'تنزيل نسخة احتياطية')) : null)));
   }
 
   // ---------- router ----------
@@ -523,7 +605,7 @@
       if (!S.plans.length) S.plans = (await api('GET', '/plans')).items;
       const hash = location.hash || '#/', m = hash.match(/^#\/accounts\/(.+)$/);
       if (m) return await accountDetail(m[1]);
-      const views = { '#/': overview, '#/accounts': accounts, '#/plans': plans, '#/codes': codes, '#/payments': payments, '#/settings': settings, '#/customize': customize, '#/broadcast': broadcast, '#/audit': audit };
+      const views = { '#/': overview, '#/accounts': accounts, '#/plans': plans, '#/codes': codes, '#/payments': payments, '#/settings': settings, '#/customize': customize, '#/broadcast': broadcast, '#/audit': audit, '#/team': team };
       await (views[hash] || overview)();
     } catch (e) { if (S.token) toast(e.message, true); }
   }

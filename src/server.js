@@ -371,7 +371,18 @@ async function createApp(opts = {}) {
       signups.push({ date: d, count: await c('substr(created_at,1,10)=?', d) });
     }
     const soon = new Date(Date.now() + 7 * 86400e3).toISOString();
+    const pays = await q.all('SELECT amount, created_at FROM payments WHERE created_at>?', new Date(Date.now() - 180 * 86400e3).toISOString());
+    const revenueDaily = [], revenueMonthly = [];
+    for (let i = 29; i >= 0; i--) { const d = new Date(Date.now() - i * 86400e3).toISOString().slice(0, 10); revenueDaily.push({ date: d, total: pays.filter((p) => (p.created_at || '').slice(0, 10) === d).reduce((x, p) => x + Number(p.amount), 0) }); }
+    for (let i = 5; i >= 0; i--) { const dt = new Date(); dt.setUTCDate(1); dt.setUTCMonth(dt.getUTCMonth() - i); const m = dt.toISOString().slice(0, 7); revenueMonthly.push({ month: m, total: pays.filter((p) => (p.created_at || '').slice(0, 7) === m).reduce((x, p) => x + Number(p.amount), 0) }); }
+    const activeDaily = [];
+    for (let i = 13; i >= 0; i--) { const d = new Date(Date.now() - i * 86400e3).toISOString().slice(0, 10); activeDaily.push({ date: d, count: await c('substr(last_active_at,1,10)=?', d) }); }
+    const planRows = await q.all("SELECT a.is_trial, a.expires_at, p.price, p.duration_days FROM accounts a JOIN plans p ON p.id=a.plan_id WHERE a.deleted_at IS NULL AND a.role='user' AND a.status='active' AND p.price>0 AND a.is_trial=0 AND (a.expires_at IS NULL OR a.expires_at>?)", U.now());
+    const mrr = planRows.reduce((x, r) => x + Number(r.price) * 30 / (Number(r.duration_days) || 30), 0);
+    const payers = (await q.one("SELECT COUNT(DISTINCT account_id) n FROM payments WHERE amount>0")).n;
+    const users = await c("role='user'");
     return {
+      revenueDaily, revenueMonthly, activeDaily, paidActive: planRows.length, mrr: Math.round(mrr), payers, conversionPct: users ? Math.round((payers / users) * 1000) / 10 : 0,
       total: await c(), active: await c("status='active'"), suspended: await c("status='suspended'"),
       admins: await c("role IN ('owner','admin')"), newLast7: await c('created_at>?', day(7)), activeLast7: await c('last_active_at>?', day(7)),
       trials: await c('is_trial=1'), expiringSoon: await c("role='user' AND is_trial=0 AND expires_at IS NOT NULL AND expires_at>? AND expires_at<?", U.now(), soon),
@@ -473,7 +484,8 @@ async function createApp(opts = {}) {
     if (!sets.length) return { account: pub(t) };
     sets.push('updated_at=?'); args.push(U.now());
     await q.run(`UPDATE accounts SET ${sets.join(',')} WHERE id=?`, ...args, t.id);
-    await db.audit(actor, changes.status ? 'account.' + changes.status : 'account.update', t.id, { name: t.name, ...changes });
+    const colMap = { expiresAt: 'expires_at', planId: 'plan_id' }, before = {}; for (const k of Object.keys(changes)) before[k] = t[colMap[k] || k] ?? null;
+    await db.audit(actor, changes.status ? 'account.' + changes.status : 'account.update', t.id, { name: t.name, ...changes, before });
     return { account: pub(await q.one('SELECT * FROM accounts WHERE id=?', t.id)) };
   });
   route('POST', '/api/admin/accounts/:id/reset-password', async ({ req, params, body }) => {
@@ -550,7 +562,6 @@ async function createApp(opts = {}) {
       redemptions: (await q.all('SELECT * FROM redemptions WHERE account_id=? ORDER BY created_at DESC LIMIT 100', t.id)).map((r) => ({ id: r.id, code: r.code, planId: r.plan_id, originalPrice: Number(r.original_price), discount: Number(r.discount), finalPrice: Number(r.final_price), createdAt: r.created_at })),
     };
   });
-  route('GET', '/api/admin/payments', async ({ req }) => { await authenticate(req, 'admin'); return { items: (await q.all('SELECT * FROM payments ORDER BY created_at DESC LIMIT 200')).map(toPayment) }; });
 
   // discount codes (owner writes)
   const toCode = (c) => ({ id: c.id, code: c.code, type: c.type, value: Number(c.value), maxUses: c.max_uses, usedCount: c.used_count, expiresAt: c.expires_at, active: !!c.active, note: c.note, createdAt: c.created_at, createdBy: c.created_by });
@@ -619,8 +630,11 @@ async function createApp(opts = {}) {
     const a = (await authenticate(req, 'admin')); ownerOnly(a);
     if (!(await q.one('SELECT id FROM plans WHERE id=?', params.id))) throw new HttpError(404, 'not_found', 'Plan not found');
     const f = planFields(body, true), cols = Object.keys(f);
+    const planBefore = db.toPlan(await q.one('SELECT * FROM plans WHERE id=?', params.id));
     if (cols.length) (await q.run(`UPDATE plans SET ${cols.map((c) => c + '=?').join(',')} WHERE id=?`, ...cols.map((c) => f[c]), params.id));
-    (await db.audit(a, 'plan.update', params.id, f));
+    const planAfter = db.toPlan(await q.one('SELECT * FROM plans WHERE id=?', params.id));
+    const pb = {}, pa = {}; for (const k of Object.keys(planAfter)) if (JSON.stringify(planAfter[k]) !== JSON.stringify(planBefore[k])) { pb[k] = planBefore[k]; pa[k] = planAfter[k]; }
+    (await db.audit(a, 'plan.update', params.id, { ...f, before: pb, after: pa }));
     return { plan: db.toPlan((await q.one('SELECT * FROM plans WHERE id=?', params.id))) };
   });
   route('DELETE', '/api/admin/plans/:id', async ({ req, params }) => {
@@ -643,7 +657,8 @@ async function createApp(opts = {}) {
     if (params.group === 'ui') merged.version = (Number(prev.version) || 0) + 1;
     if (params.group === 'update' && merged.min_version_code > merged.latest_version_code) throw bad('min_version_code cannot exceed latest_version_code', 'min_version_code');
     (await db.setSettingGroup(params.group, merged));
-    (await db.audit(a, 'settings.' + params.group, params.group, clean));
+    const sb = {}; if (params.group !== 'ui') for (const k of Object.keys(clean)) sb[k] = prev[k] ?? null;
+    (await db.audit(a, 'settings.' + params.group, params.group, params.group === 'ui' ? { version: merged.version, strings: Object.keys(merged.strings || {}).length, icons: Object.keys(merged.icons || {}).length, colors: Object.keys(merged.colors || {}).length } : { ...clean, before: sb }));
     return { [params.group]: merged };
   });
 
@@ -725,12 +740,126 @@ async function createApp(opts = {}) {
   });
   route('DELETE', '/api/admin/notices/:id', async ({ req, params }) => { const a = await authenticate(req, 'admin'); await q.run('DELETE FROM notice_reads WHERE notice_id=?', params.id); await q.run('DELETE FROM notices WHERE id=?', params.id); await db.audit(a, 'notice.delete', params.id); return { deleted: true }; });
 
+  const auditFilter = (sp) => {
+    const where = ['1=1'], args = [];
+    if (sp.get('action')) { where.push('action LIKE ?'); args.push(sp.get('action').replace(/[%_]/g, '').slice(0, 40) + '%'); }
+    if (sp.get('actor')) { where.push('actor_id=?'); args.push(sp.get('actor').slice(0, 60)); }
+    const t = (sp.get('q') || '').trim().replace(/[%_]/g, '').slice(0, 60);
+    if (t) { where.push("(LOWER(COALESCE(target,'')) LIKE ? OR LOWER(COALESCE(detail,'')) LIKE ? OR LOWER(COALESCE(actor_name,'')) LIKE ?)"); const l = `%${t.toLowerCase()}%`; args.push(l, l, l); }
+    for (const [k, op] of [['from', '>='], ['to', '<=']]) if (sp.get(k)) { const d = new Date(sp.get(k)); if (isNaN(d)) throw bad(k + ' is not a valid date', k); where.push('ts' + op + '?'); args.push(k === 'to' && sp.get(k).length <= 10 ? new Date(d.getTime() + 86400e3 - 1).toISOString() : d.toISOString()); }
+    return { W: 'WHERE ' + where.join(' AND '), args };
+  };
+  const toAudit = (r) => ({ id: r.id, ts: r.ts, actorId: r.actor_id, actorName: r.actor_name, action: r.action, target: r.target, detail: r.detail ? JSON.parse(r.detail) : null });
   route('GET', '/api/admin/audit', async ({ req, url }) => {
     (await authenticate(req, 'admin'));
-    const limit = Math.min(200, Number(url.searchParams.get('limit')) || 50), page = Math.max(1, Number(url.searchParams.get('page')) || 1);
-    const total = (await q.one('SELECT COUNT(*) n FROM audit')).n;
-    const items = (await q.all('SELECT * FROM audit ORDER BY id DESC LIMIT ? OFFSET ?', limit, (page - 1) * limit)).map((r) => ({ id: r.id, ts: r.ts, actorId: r.actor_id, actorName: r.actor_name, action: r.action, target: r.target, detail: r.detail ? JSON.parse(r.detail) : null }));
-    return { items, total, page, limit };
+    const sp = url.searchParams, f = auditFilter(sp);
+    const limit = Math.min(200, Number(sp.get('limit')) || 50), page = Math.max(1, Number(sp.get('page')) || 1);
+    const total = (await q.one(`SELECT COUNT(*) n FROM audit ${f.W}`, ...f.args)).n;
+    const items = (await q.all(`SELECT * FROM audit ${f.W} ORDER BY id DESC LIMIT ? OFFSET ?`, ...f.args, limit, (page - 1) * limit)).map(toAudit);
+    const actors = (await q.all('SELECT actor_id, MAX(actor_name) AS name FROM audit WHERE actor_id IS NOT NULL GROUP BY actor_id')).map((r) => ({ id: r.actor_id, name: r.name }));
+    return { items, total, page, limit, actors };
+  });
+  route('GET', '/api/admin/audit/export.csv', async ({ req, url }) => {
+    const actor = await authenticate(req, 'admin'); ownerOnly(actor);
+    const f = auditFilter(url.searchParams);
+    const rows = (await q.all(`SELECT * FROM audit ${f.W} ORDER BY id DESC LIMIT 20000`, ...f.args)).map(toAudit);
+    const lines = [['time', 'actor', 'action', 'target', 'detail'].join(',')].concat(rows.map((r) => [r.ts, r.actorName, r.action, r.target, r.detail ? JSON.stringify(r.detail) : ''].map(csvCell).join(',')));
+    await db.audit(actor, 'audit.export', null, { rows: rows.length });
+    return { raw: true, status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="masary-audit.csv"', 'Cache-Control': 'no-store' }, body: '\ufeff' + lines.join('\r\n') };
+  });
+
+  // ---------- bulk actions on subscribers ----------
+  route('POST', '/api/admin/accounts/bulk', async ({ req, body }) => {
+    const actor = await authenticate(req, 'admin');
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.filter((x) => typeof x === 'string'))] : [];
+    if (!ids.length || ids.length > 200) throw bad('ids must be 1-200 account ids', 'ids');
+    const action = body.action;
+    if (!['suspend', 'unsuspend', 'extend', 'tag', 'plan'].includes(action)) throw bad('action must be suspend, unsuspend, extend, tag or plan', 'action');
+    let days, tag, plan;
+    if (action === 'extend') days = U.int(body.days, { field: 'days', min: 1, max: 3650, required: true });
+    if (action === 'tag') { tag = str(body.tag, { field: 'tag', required: true, max: 24 }); }
+    if (action === 'plan') { plan = await q.one('SELECT * FROM plans WHERE id=?', str(body.planId, { field: 'planId', required: true, max: 60 })); if (!plan) throw bad('unknown plan', 'planId'); }
+    let done = 0; const skipped = [];
+    for (const id of ids) {
+      const t = await q.one('SELECT * FROM accounts WHERE id=?', id);
+      if (!t || t.deleted_at || t.role !== 'user') { skipped.push(id); continue; }
+      const now = U.now();
+      if (action === 'suspend') await q.run("UPDATE accounts SET status='suspended', suspend_reason='admin', updated_at=? WHERE id=?", now, id);
+      else if (action === 'unsuspend') await q.run("UPDATE accounts SET status='active', suspend_reason=NULL, updated_at=? WHERE id=?", now, id);
+      else if (action === 'extend') { const p = await q.one('SELECT * FROM plans WHERE id=?', t.plan_id); const exp = await applyRenewal(t, p, days); await q.run("UPDATE accounts SET expires_at=?, updated_at=? WHERE id=?", exp, now, id); }
+      else if (action === 'plan') await q.run('UPDATE accounts SET plan_id=?, updated_at=? WHERE id=?', plan.id, now, id);
+      else if (action === 'tag') { let tags = []; try { tags = JSON.parse(t.tags || '[]'); } catch {} if (!tags.includes(tag) && tags.length < 10) tags.push(tag); await q.run('UPDATE accounts SET tags=?, updated_at=? WHERE id=?', JSON.stringify(tags), now, id); }
+      done++;
+    }
+    await db.audit(actor, 'account.bulk', null, { action, count: done, skipped: skipped.length, days, tag, planId: plan && plan.id });
+    return { done, skipped: skipped.length };
+  });
+
+  // ---------- payments ledger ----------
+  const PAY_METHODS = ['cash', 'transfer', 'receipt', 'other'];
+  const payFilter = (sp) => {
+    const where = ['1=1'], args = [];
+    if (sp.get('account')) { where.push('account_id=?'); args.push(sp.get('account').slice(0, 60)); }
+    if (sp.get('method')) { if (!PAY_METHODS.includes(sp.get('method'))) throw bad('bad method', 'method'); where.push('method=?'); args.push(sp.get('method')); }
+    if (sp.get('plan')) { where.push('plan_id=?'); args.push(sp.get('plan').slice(0, 60)); }
+    const t = (sp.get('q') || '').trim().replace(/[%_]/g, '').slice(0, 60);
+    if (t) { where.push("(LOWER(COALESCE(account_name,'')) LIKE ? OR LOWER(note) LIKE ?)"); args.push(`%${t.toLowerCase()}%`, `%${t.toLowerCase()}%`); }
+    for (const [k, op] of [['from', '>='], ['to', '<=']]) if (sp.get(k)) { const d = new Date(sp.get(k)); if (isNaN(d)) throw bad(k + ' is not a valid date', k); where.push('created_at' + op + '?'); args.push(k === 'to' && sp.get(k).length <= 10 ? new Date(d.getTime() + 86400e3 - 1).toISOString() : d.toISOString()); }
+    return { W: 'WHERE ' + where.join(' AND '), args };
+  };
+  route('GET', '/api/admin/payments', async ({ req, url }) => {
+    await authenticate(req, 'admin');
+    const f = payFilter(url.searchParams);
+    const all = (await q.all(`SELECT * FROM payments ${f.W} ORDER BY created_at DESC LIMIT 5000`, ...f.args)).map(toPayment);
+    const byMethod = {}, byMonth = {}; let total = 0;
+    for (const p of all) { total += p.amount; byMethod[p.method] = (byMethod[p.method] || 0) + p.amount; const m = (p.createdAt || '').slice(0, 7); byMonth[m] = (byMonth[m] || 0) + p.amount; }
+    const months = Object.keys(byMonth).sort().slice(-12).map((m) => ({ month: m, total: byMonth[m] }));
+    return { items: all.slice(0, 200), count: all.length, totals: { total, average: all.length ? total / all.length : 0, byMethod, months } };
+  });
+  route('GET', '/api/admin/payments/export.csv', async ({ req, url }) => {
+    const actor = await authenticate(req, 'admin');
+    const f = payFilter(url.searchParams);
+    const rows = (await q.all(`SELECT * FROM payments ${f.W} ORDER BY created_at DESC LIMIT 20000`, ...f.args)).map(toPayment);
+    const lines = [['date', 'subscriber', 'plan', 'amount', 'currency', 'method', 'note', 'recorded_by'].join(',')].concat(rows.map((p) => [p.createdAt, p.accountName, p.planId, p.amount, p.currency, p.method, p.note, p.createdBy].map(csvCell).join(',')));
+    await db.audit(actor, 'payments.export', null, { rows: rows.length });
+    return { raw: true, status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="masary-payments.csv"', 'Cache-Control': 'no-store' }, body: '\ufeff' + lines.join('\r\n') };
+  });
+  // record a payment on its own (no plan change), e.g. a top-up, a refund (negative), or an old payment
+  route('POST', '/api/admin/payments', async ({ req, body }) => {
+    const actor = await authenticate(req, 'admin');
+    const t = await target(actor, str(body.accountId, { field: 'accountId', required: true, max: 60 }));
+    const method = body.method; if (!PAY_METHODS.includes(method)) throw bad('method must be cash, transfer, receipt or other', 'method');
+    const amount = U.num(body.amount, { field: 'amount', min: -1e8, max: 1e8 }); if (amount === undefined || amount === 0) throw bad('amount is required and cannot be 0', 'amount');
+    const note = str(body.note, { field: 'note', max: 300 }) || '';
+    const when = body.date ? parseDate(body.date, 'date') : U.now();
+    if (new Date(when) > new Date(Date.now() + 86400e3)) throw bad('date cannot be in the future', 'date');
+    let planId = body.planId || t.plan_id || null; if (planId) await planExists(planId);
+    const pid = U.uid('pay');
+    await q.run('INSERT INTO payments(id,account_id,account_name,plan_id,amount,currency,method,note,period_days,expires_after,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', pid, t.id, t.name, planId, amount, 'EGP', method, note, null, null, when, actor.name);
+    await db.audit(actor, 'payment.record', t.id, { name: t.name, amount, method, note, date: when });
+    return { status: 201, body: { payment: toPayment(await q.one('SELECT * FROM payments WHERE id=?', pid)) } };
+  });
+  route('DELETE', '/api/admin/payments/:id', async ({ req, params }) => {
+    const actor = await authenticate(req, 'admin'); ownerOnly(actor);
+    const p = await q.one('SELECT * FROM payments WHERE id=?', params.id); if (!p) throw new HttpError(404, 'not_found', 'Payment not found');
+    await q.run('DELETE FROM payments WHERE id=?', params.id);
+    await db.audit(actor, 'payment.delete', p.account_id, { name: p.account_name, amount: Number(p.amount), method: p.method, note: p.note, date: p.created_at });
+    return { deleted: true };
+  });
+
+  // ---------- full backup (owner) ----------
+  route('GET', '/api/admin/backup.json', async ({ req }) => {
+    const actor = await authenticate(req, 'admin'); ownerOnly(actor);
+    const data = {
+      exportedAt: U.now(),
+      accounts: (await q.all('SELECT * FROM accounts')).map(pub),
+      plans: await plansList(false), settings: await db.getSettings(),
+      codes: (await q.all('SELECT * FROM discount_codes')).map(toCode),
+      payments: (await q.all('SELECT * FROM payments ORDER BY created_at')).map(toPayment),
+      notices: await q.all('SELECT * FROM notices'),
+    };
+    await db.audit(actor, 'backup.export', null, { accounts: data.accounts.length, payments: data.payments.length });
+    return { raw: true, status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="masary-backup.json"', 'Cache-Control': 'no-store' }, body: JSON.stringify(data, null, 1) };
   });
 
   // ---------- http plumbing ----------
