@@ -140,6 +140,7 @@ async function createApp(opts = {}) {
         if (x.d !== undefined) { if (typeof x.d !== 'string' || !SAFE_D.test(x.d)) throw bad('icon.d must be an SVG path (24x24)', key); o.d = x.d; }
         if (x.url !== undefined) { if (typeof x.url !== 'string' || !ASSET_URL.test(x.url)) throw bad('bad icon.url', key); o.url = x.url; }
         if (x.svg !== undefined) { if (typeof x.svg !== 'string' || x.svg.length > 4000 || /<\s*(script|foreignObject|iframe|image|use)|on[a-z]+\s*=|javascript:|href\s*=/i.test(x.svg)) throw bad('icon.svg has disallowed markup', key); o.svg = x.svg; }
+        if (x.size !== undefined) { if (typeof x.size !== 'number' || !Number.isFinite(x.size) || x.size < 8 || x.size > 96) throw bad('icon.size must be a number of px between 8 and 96', key); o.size = Math.round(x.size); }
         if (Object.keys(o).length) out[k] = o;
       } else if (key === 'nav') {
         if (!['wallets', 'add', 'home', 'reports', 'settings'].includes(k) || !isPlain(x)) throw bad('bad nav item ' + k, key);

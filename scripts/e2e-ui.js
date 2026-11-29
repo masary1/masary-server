@@ -40,6 +40,11 @@ const { createApp } = require('../src/server');
   ok('failed saves did not change config', (await cfg()).ui.version === 2);
 
   // assets
+  ok('icon size 25 saved', (await put({ icons: { whatsapp: { size: 25 } } })).status === 200 && (await cfg()).ui.icons.whatsapp.size === 25);
+  ok('icon size with use saved', (await put({ icons: { whatsapp: { use: 'plus', size: 30.4 } } })).status === 200 && (await cfg()).ui.icons.whatsapp.size === 30);
+  ok('icon size 4 rejected', (await put({ icons: { whatsapp: { size: 4 } } })).status === 400);
+  ok('icon size 200 rejected', (await put({ icons: { whatsapp: { size: 200 } } })).status === 400);
+  ok('icon size non-number rejected', (await put({ icons: { whatsapp: { size: 'big' } } })).status === 400);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   r = await O('POST', '/assets', { name: 'logo.png', mime: 'image/png', data: png.toString('base64') });
   ok('owner uploads asset', r.status === 200 || r.status === 201);

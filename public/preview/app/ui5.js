@@ -269,6 +269,18 @@ Views.planSheet=function(){
     +'<div class="fl"><label>كود الخصم (اختياري)</label><div style="display:flex;gap:8px"><input class="in" id="dc" dir="ltr" style="flex:1"><button class="btn" style="flex:none" onclick="Views.dcCheck()">تحقق</button></div><div class="st" id="dcMsg" style="margin-top:4px;line-height:1.6"></div></div>'
     +'<div class="st" style="color:var(--sub);font-size:11px;text-align:center;margin-top:6px">'+(allowSelf?'الدفع الإلكتروني غير متاح حاليًا — الباقات المجانية والخصومات الكاملة تُفعَّل فورًا':'الباقات المجانية تُفعَّل فورًا، والاشتراك في الباقات المدفوعة يتم عبر خدمة العملاء')+'</div>');
 };
+// support chat links: config gives ready wa.me / t.me links, but accept a plain
+// phone number or @username too. Empty or unparseable -> no button at all.
+Views.waLink=function(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\//i.test(v))return v;var n=v.replace(/[^0-9]/g,'');return n.length>=8?'https://wa.me/'+n:'';};
+Views.tgLink=function(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\//i.test(v))return v;var u=v.replace(/^https?:\/\/(www\.)?t\.me\//i,'').replace(/^t\.me\//i,'').replace(/^@/,'');return /^[A-Za-z0-9_]{3,}$/.test(u)?'https://t.me/'+u:'';};
+Views.supportSocial=function(){
+  var wa=Views.waLink(Server.content('support_whatsapp')),tg=Views.tgLink(Server.content('support_telegram'));
+  if(!wa&&!tg)return '';
+  return '<div style="display:flex;gap:10px;justify-content:center;margin:2px 0 10px">'
+    +(wa?'<button class="ib" style="width:46px;height:46px;border-radius:50%;background:#25D36622;color:#1DA851;border:0" title="واتساب" onclick="Views.openExt(\''+wa+'\')">'+ic('whatsapp')+'</button>':'')
+    +(tg?'<button class="ib" style="width:46px;height:46px;border-radius:50%;background:#2E6EB522;color:#2E6EB5;border:0" title="تيليجرام" onclick="Views.openExt(\''+tg+'\')">'+ic('telegram')+'</button>':'')
+    +'</div>';
+};
 // paid plans with self-upgrade off: the interested user's action is contacting
 // customer support, using the contact info the server config provides.
 Views.planSupport=function(planId){
@@ -277,7 +289,7 @@ Views.planSupport=function(planId){
   var price=p.price?(p.price+' '+(p.currency==='EGP'?'ج.م':(p.currency||''))):'';
   var per=p.period==='year'?'سنويًا':(p.period==='once'?'دفعة واحدة':'شهريًا');
   var b='<div style="text-align:center;padding:4px 0 10px"><div class="tt" style="font-size:16px">'+esc(nm)+(price?' · '+esc(price)+' / '+per:'')+'</div>'
-    +'<div class="st" style="color:var(--sub);font-size:13px;line-height:1.9;margin-top:8px">للاشتراك في هذه الباقة تواصل مع خدمة العملاء وسيتم تفعيلها لحسابك.</div></div>';
+    +'<div class="st" style="color:var(--sub);font-size:13px;line-height:1.9;margin-top:8px">للاشتراك في هذه الباقة تواصل مع خدمة العملاء وسيتم تفعيلها لحسابك.</div></div>'+Views.supportSocial();
   var ph=String(Server.content('support_phone')||'').replace(/[^0-9+\s-]/g,'').trim();
   var em=String(Server.content('support_email')||'').replace(/[^A-Za-z0-9@._+-]/g,'').trim();
   var btns='';
@@ -358,6 +370,8 @@ Views.aboutSheet=function(){
   if(c('about'))b+='<div class="st" style="color:var(--sub);font-size:13px;line-height:1.8;margin-bottom:10px">'+esc(c('about'))+'</div>';
   if(c('support_phone'))b+='<button class="li" onclick="Views.openExt(\'tel:'+c('support_phone')+'\')"><span class="m tt">الدعم: <span dir="ltr">'+esc(c('support_phone'))+'</span></span></button>';
   if(c('support_email'))b+='<button class="li" onclick="Views.openExt(\'mailto:'+c('support_email')+'\')"><span class="m tt">'+esc(c('support_email'))+'</span></button>';
+  var _wa=Views.waLink(c('support_whatsapp'));if(_wa)b+='<button class="li" onclick="Views.openExt(\''+_wa+'\')"><span class="ic" style="background:#25D36622;color:#1DA851">'+ic('whatsapp')+'</span><span class="m tt">واتساب الدعم</span></button>';
+  var _tg=Views.tgLink(c('support_telegram'));if(_tg)b+='<button class="li" onclick="Views.openExt(\''+_tg+'\')"><span class="ic" style="background:#2E6EB522;color:#2E6EB5">'+ic('telegram')+'</span><span class="m tt">تيليجرام الدعم</span></button>';
   if(c('terms_url'))b+='<button class="li" onclick="Views.openExt(\''+c('terms_url')+'\')"><span class="m tt">الشروط والأحكام</span></button>';
   if(c('privacy_url'))b+='<button class="li" onclick="Views.openExt(\''+c('privacy_url')+'\')"><span class="m tt">سياسة الخصوصية</span></button>';
   Sheets.sheet('حول التطبيق',b||'<div class="empty">لا توجد معلومات</div>');

@@ -39,7 +39,13 @@
 // make the sandbox a "normal user": no server, owner-only rows hidden, tab to open comes from the URL
 (function () {
   var q = new URLSearchParams(location.search), tab = q.get('screen');
+  try {
+    var DEMO=({ content: { about: 'مصاري تطبيق لتتبع المصروفات والميزانيات.', support_phone: '+201007114599', support_email: 'masary.support@gmail.com', support_whatsapp: 'https://wa.me/201007114599', support_telegram: 'https://t.me/masary_support', terms_url: 'https://masary-app-one.vercel.app/terms', privacy_url: 'https://masary-app-one.vercel.app/privacy' },
+      plans: [{ id: 'free', name: 'Free', nameAr: 'مجانية', price: 0, currency: 'EGP', period: 'month' }, { id: 'pro_monthly', name: 'Pro Monthly', nameAr: 'برو شهري', price: 49, currency: 'EGP', period: 'month' }, { id: 'pro_yearly', name: 'Pro Yearly', nameAr: 'برو سنوي', price: 449, currency: 'EGP', period: 'year' }] });
+    Server.cachedCfg = function () { return DEMO; }; Server.setCfg(DEMO);
+  } catch (e) {}
   App.boot();
+  var sh = q.get('sheet'); if (sh) setTimeout(function () { window.postMessage({ src: 'masary-panel', type: 'sheet', name: sh }, '*'); }, 300);
   if (tab && ['home', 'wallets', 'reports', 'settings'].indexOf(tab) > -1) { App.s.tab = tab; App.render(); }
 })();
 </script>

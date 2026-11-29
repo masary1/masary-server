@@ -82,7 +82,7 @@ ui: {
   colors:     {"--g":"#hex", ...},    // CSS variables: --g --gd --mint --bg --card --tx --sub --line --red --redbg --acc --accbg --navy --lemon
   colorsDark: {"--card":"#hex", ...}, // overrides when body.dark
   strings:    {"<original Arabic text>": "<replacement>"},  // exact whole-text-node match; key starting "~" = substring replace
-  icons:      {"<icon key>": {use:"<builtin key>"} | {d:"<24x24 path>"} | {svg:"<inner markup>"} | {url:"<asset url>"}},
+  icons:      {"<icon key>": {use:"<builtin key>"} | {d:"<24x24 path>"} | {svg:"<inner markup>"} | {url:"<asset url>"}, plus optional size:8-96 (integer px, applied to the <svg>/<img> width+height by MasaryUI; may be used alone or with use/d/svg/url)},
   nav:        {"wallets|add|home|reports|settings": {label?, icon?, visible?:false}},
   assets:     {"lockup_h|login_logo|login_wallet|card_art": "/api/v1/assets/<id>" | "https://..."}
 }

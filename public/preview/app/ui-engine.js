@@ -41,8 +41,18 @@
     return null;
   }
   function icFn(name, c) { return custom(name, c) || builtin(name, c) || (ORIG.ic ? ORIG.ic(name, c) : ''); }
-  if (ORIG.ic) W.ic = function (n, c) { return custom(n, c) || builtin(n, c) || ORIG.ic(n, c); };
-  if (ORIG.icL) W.icL = function (n, c) { return custom(n, c) || builtin(n, c) || ORIG.icL(n, c); };
+  // optional per-icon size in px (8-96): icons[name].size. Applied as an inline style on the <svg>/<img>.
+  function sized(name, html) {
+    var s = U.icons[name], n = isObj(s) ? Number(s.size) : 0;
+    if (!html || !(n >= 8 && n <= 96)) return html;
+    var st = 'width:' + n + 'px!important;height:' + n + 'px!important;';
+    return html.replace(/^<(svg|img)\b([^>]*)>/, function (m, tag, rest) {
+      if (/\bstyle="/.test(rest)) return '<' + tag + rest.replace(/\bstyle="/, 'style="' + st) + '>';
+      return '<' + tag + ' style="' + st + '"' + rest + '>';
+    });
+  }
+  if (ORIG.ic) W.ic = function (n, c) { return sized(n, custom(n, c) || builtin(n, c) || ORIG.ic(n, c)); };
+  if (ORIG.icL) W.icL = function (n, c) { return sized(n, custom(n, c) || builtin(n, c) || ORIG.icL(n, c)); };
   if (ORIG.img) W.img = function (n) { var u = U.assets[n]; return (typeof u === 'string' && u) ? abs(u) : ORIG.img(n); };
 
   // ---------- colours ----------

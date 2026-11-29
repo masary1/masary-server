@@ -42,6 +42,11 @@
     var m = e.data; if (!m || m.src !== 'masary-panel') return;
     if (m.type === 'ui') { W.MasaryUI.apply(m.ui || {}); sel.style.display = 'none'; }
     else if (m.type === 'mode') { pick = !!m.pick; D.body.classList.toggle('pv-pick', pick); if (!pick) { hl.style.display = 'none'; sel.style.display = 'none'; } }
+    else if (m.type === 'sheet') {
+      try { var Sh = W.Sheets, V = W.Views; if (Sh.close) Sh.close(); } catch (e) {}
+      try { if (m.name === 'about') V.aboutSheet(); else if (m.name === 'support') V.planSupport('pro_monthly'); else if (m.name === 'quickadd') V.quickAdd(); else if (m.name === 'notif') V.notifCenter(); else if (m.name === 'delete') V.delAccount(); else if (m.name === 'plans') V.planSupport('pro_yearly'); } catch (e) {}
+      sel.style.display = 'none';
+    }
     else if (m.type === 'tab') { if (m.tab === 'add') { W.Sheets.addTx(); } else { W.App.s.stack = []; W.App.tab(m.tab); } sel.style.display = 'none'; }
     else if (m.type === 'dark') { D.body.classList.toggle('dark', !!m.on); }
   });

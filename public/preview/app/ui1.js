@@ -1,5 +1,5 @@
 // UI part 1: icons, app shell, auth, wallets grid, wallet detail, transaction list
-var P={back:'M5 12h14M13 6l6 6-6 6',help:'M12 17v.01M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18',
+var P={whatsapp:'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z',telegram:'M22 2 11 13 M22 2l-7 20-4-9-9-4 20-7z',back:'M5 12h14M13 6l6 6-6 6',help:'M12 17v.01M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18',
 home:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',wallet:'M4 7h15a1 1 0 0 1 1 1v11H5a1 1 0 0 1-1-1V7zm0 0V6a2 2 0 0 1 2-2h11M16 14h2',
 plus:'M12 5v14M5 12h14',list:'M5 4h14v16H5zM8 9h8M8 13h8M8 17h5',more:'M5 12h.01M12 12h.01M19 12h.01',
 search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',filter:'M3 5h18l-7 8v6l-4-2v-4z',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
@@ -94,7 +94,7 @@ Views={wimg:function(w,size){
     function bl(k,l,i,fn){return '<button class="'+((t===k&&!App.s.stack.length)?'on':'')+'" onclick="'+fn+'"><span class="ico">'+icL(i)+'</span>'+l+'</button>';}
     // feature flags from the server config can hide whole tabs (default: shown)
     var fw=Server.flag('enable_wallets'),fr=Server.flag('enable_reports');
-    return '<div class="nav">'+(fw?bl('wallets','المحافظ','nwallet',"App.tab('wallets')"):'')+bl('add','أضف','nplus',"Sheets.addTx()")+
+    return '<div class="nav">'+(fw?bl('wallets','المحافظ','nwallet',"App.tab('wallets')"):'')+bl('add','أضف','nplus',"Views.quickAdd()")+
       bl('home','الرئيسية','nhome',"App.tab('home')")+(fr?bl('reports','الالتزامات','nledger',"App.tab('reports')"):'')+bl('settings','الإعدادات','ngear',"App.tab('settings')")+'</div>';
   },
   au:function(){var a=App.s.auth;if(!a)a=App.s.auth={stage:'welcome',method:'email',iden:''};return a;},
@@ -247,7 +247,7 @@ Views={wimg:function(w,size){
     var q=App.s.q.trim();if(q)txs=txs.filter(function(x){return (x.title||'').indexOf(q)>-1||(x.tags||[]).join(' ').indexOf(q)>-1;});
     txs.sort(function(a,b){return (b.date+b.time).localeCompare(a.date+a.time);});
     var fl={all:'الكل',income:'دخل',expense:'مصروف',transfer:'تحويل'}[f];
-    var h='<div class="top"><button class="ib" style="order:0" onclick="App.back()">'+ic('back')+'</button><span class="pill" style="order:1;max-width:170px;overflow:hidden">'+ic('cal')+'<span>جميع الأوقات</span></span><button class="ib" style="order:2" onclick="Views.quickLock()">'+ic('lock')+'</button><button class="ib" style="order:3" onclick="Views.help()">'+ic('help')+'</button></div>';
+    var h='<div class="top"><button class="ib" style="order:0" onclick="App.back()">'+ic('back')+'</button><span class="pill" style="order:1;max-width:170px;overflow:hidden">'+ic('cal')+'<span>جميع الأوقات</span></span><button class="ib" style="order:3" onclick="Views.help()">'+ic('help')+'</button></div>';
     h+='<div class="screen" style="--acc:'+acc+';--accbg:'+acc+'22"><div class="wd"><div class="row"><div class="ci" style="border-color:'+acc+'">'+Views.wimg(w,56)+'</div><div style="flex:1"><div style="font-size:22px;font-weight:600">'+esc(w.name)+'</div><div style="color:var(--sub);font-size:13px">'+esc(w.desc||(w.name+' · '+(w.currency||'ج.م')))+'</div></div></div>';
     h+='<div style="display:flex;gap:8px;margin-top:10px;align-items:center">'+(w.isDefault?'<span class="pill" style="font-size:12px">افتراضية</span>':'')+'<span style="flex:1"></span><button class="ib" style="border:1px solid var(--line);border-radius:12px;background:var(--card)" onclick="Sheets.walletForm(\''+id+'\')">'+ic('edit')+'</button><button class="ib" style="border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--red)" onclick="Views.delWallet(\''+id+'\')">'+ic('trash')+'</button></div>';
     h+='<div style="text-align:center;color:'+acc+';font-weight:600;margin-top:6px">الرصيد '+ic('info').replace('<svg','<svg style="width:16px;height:16px;vertical-align:middle"')+'</div><div class="big">'+(w.currency||Store.d.settings.currency)+' '+fmt(bal)+'</div>';
@@ -274,16 +274,13 @@ Views={wimg:function(w,size){
     var w=Store.wallet(t.walletId);
     return '<div class="tx">'+tile+'<div class="m"><span class="tag '+tag[0]+'">'+tag[1]+'</span>'+(c&&t.type!=='transfer'?' <span class="tag t">'+esc(c.name)+'</span>':'')+(t.auto?' <span class="tag t">🔁 متكررة</span>':'')+'<div class="tt">'+esc(t.title||(c?c.name:''))+'</div><div class="dt">'+t.date+' '+time12(t.time)+(w?' · '+esc(w.name):'')+'</div>'+((t.tags||[]).length?'<div class="dt">#'+t.tags.map(esc).join(' #')+(t.attach?' 📎':'')+'</div>':'')+'</div><div class="am '+(t.type==='transfer'?'':(neg?'red':'grn'))+'">'+(neg?'\u2013':(t.type==='transfer'?'':'+'))+fmt(t.amount)+' ج.م</div><button class="dots" onclick="Sheets.txMenu(\''+t.id+'\')">···</button></div>';
   },
-  quickLock:function(){Views.toggle('lock');toast(Store.d.settings.lock?'تفعّل رمز القفل':'أُلغي رمز القفل');},
-  help:function(){Sheets.sheet('مساعدة','<div style="line-height:1.8;color:var(--sub)">مصاري يعمل بدون إنترنت بالكامل: كل بياناتك محفوظة على هذا الجهاز فقط.<br>• المحافظ: أرصدة وعمليات كل محفظة.<br>• أضف: تسجيل مصروف أو دخل أو تحويل.<br>• الالتزامات: ديون العملاء والموردين.<br>• المزيد: الإعدادات والنسخ الاحتياطي وسلة المهملات.</div>');},
+  help:function(){Sheets.sheet('مساعدة','<div style="line-height:1.8;color:var(--sub)">مصاري يعمل بدون إنترنت بالكامل: كل بياناتك محفوظة على هذا الجهاز فقط.<br>• المحافظ: أرصدة وعمليات كل محفظة.<br>• أضف: تسجيل مصروف أو دخل أو تحويل.<br>• الالتزامات: ديون العملاء والموردين.<br>• المزيد: بروفايلك والإعدادات.</div>');},
   shareWallet:function(id){var w=Store.wallet(id),t=Store.totals(w),l=['كشف محفظة: '+w.name,'الرصيد: '+fmt(Store.balance(w))+' ج.م','دخل: '+fmt(t.inc)+' ج.م - مصروفات: '+fmt(t.exp)+' ج.م','---'];
     Store.d.txs.filter(function(x){return x.walletId===id;}).sort(function(a,b){return (b.date+b.time).localeCompare(a.date+a.time);}).forEach(function(x){l.push(x.date+' '+(x.title||'')+': '+fmt(x.amount)+' ج.م');});
     Views.shareText('كشف محفظة '+w.name,l.join('\n'));},
-  delWallet:function(id){Sheets.confirm('حذف المحفظة؟','سيتم نقل المحفظة وعملياتها إلى سلة المهملات ويمكنك استرجاعها.','حذف',function(){
-    var w=Store.wallet(id),txs=Store.d.txs.filter(function(x){return x.walletId===id;});
-    Store.d.trash.push({id:uid(),kind:'wallet',at:Date.now(),wallet:w,txs:txs});
+  delWallet:function(id){Sheets.confirm('حذف المحفظة؟','سيتم حذف المحفظة وكل عملياتها نهائيًا ولا يمكن التراجع.','حذف',function(){
     Store.d.wallets=Store.d.wallets.filter(function(x){return x.id!==id;});Store.d.txs=Store.d.txs.filter(function(x){return x.walletId!==id;});
-    Store.save();App.s.stack=[];App.render();toast('نُقلت إلى سلة المهملات');},true);},
+    Store.save();App.s.stack=[];App.render();toast('تم حذف المحفظة نهائيًا');},true);},
   archive:function(id){var w=Store.wallet(id);w.archived=!w.archived;Store.save();App.s.stack=[];App.render();toast(w.archived?'تمت الأرشفة':'أُلغيت الأرشفة');},
   exportWallet:function(id){
     var w=Store.wallet(id),t=Store.totals(w);

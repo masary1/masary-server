@@ -532,11 +532,17 @@
   function iconEditor(ic) {
     const spec = CUS.ui.icons[ic.k] || {}, d = h('textarea', { class: 'i', rows: 3, placeholder: 'M12 5v14M5 12h14' }, spec.d || '');
     const lib = h('select', { class: 'i' }, h('option', { value: '' }, 'بدون (الأصلية)'), CUS.reg.icons.filter((x) => x.k !== ic.k).map((x) => h('option', { value: x.k }, x.label + ' · ' + x.k))); lib.value = spec.use || '';
-    lib.onchange = () => { if (lib.value) CUS.ui.icons[ic.k] = { use: lib.value }; else delete CUS.ui.icons[ic.k]; pushUi(); paintEditor(); };
-    d.onchange = () => { const v = d.value.trim(); if (v) CUS.ui.icons[ic.k] = { d: v }; else delete CUS.ui.icons[ic.k]; pushUi(); paintEditor(); };
+    // keep the size when the shape changes; drop the entry when nothing is customised
+    const put = (shape) => { const o = { ...shape }; const sz = (CUS.ui.icons[ic.k] || {}).size; if (sz) o.size = sz; if (Object.keys(o).length) CUS.ui.icons[ic.k] = o; else delete CUS.ui.icons[ic.k]; pushUi(); paintEditor(); };
+    lib.onchange = () => put(lib.value ? { use: lib.value } : {});
+    d.onchange = () => { const v = d.value.trim(); put(v ? { d: v } : {}); };
+    const size = inp({ type: 'number', min: 8, max: 96, step: 1, dir: 'ltr', placeholder: 'الحجم الأصلي', value: spec.size || '' });
+    size.onchange = () => { const n = Number(size.value); const o = { ...(CUS.ui.icons[ic.k] || {}) }; if (size.value && n >= 8 && n <= 96) o.size = Math.round(n); else delete o.size; if (Object.keys(o).length) CUS.ui.icons[ic.k] = o; else delete CUS.ui.icons[ic.k]; pushUi(); paintEditor(); };
+    const bump = (dlt) => () => { const cur = Number((CUS.ui.icons[ic.k] || {}).size) || 24; size.value = Math.max(8, Math.min(96, cur + dlt)); size.onchange(); };
     return h('div', { class: 'card cus-sel' }, h('h3', {}, 'تعديل أيقونة: ' + ic.label), h('code', {}, ic.k),
       field('استبدالها بأيقونة تانية جاهزة', lib), field('أو مسار SVG (قياس 24×24)', d),
-      h('div', { class: 'row-actions' }, h('button', { class: 'btn sm', disabled: !isOwner(), onclick: () => pickFile('image/png,image/svg+xml,image/webp', (u) => { CUS.ui.icons[ic.k] = { url: u }; pushUi(); paintEditor(); }) }, 'رفع صورة كأيقونة'), h('button', { class: 'btn ghost sm', onclick: () => { delete CUS.ui.icons[ic.k]; pushUi(); paintEditor(); } }, 'رجوع للأصل')));
+      field('الحجم بالبكسل (٨ إلى ٩٦، فاضي = الحجم الأصلي، العادي ٢٤)', h('div', { class: 'cus-tools' }, h('button', { class: 'btn ghost sm', onclick: bump(-2) }, '−'), size, h('button', { class: 'btn ghost sm', onclick: bump(2) }, '＋'))),
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn sm', disabled: !isOwner(), onclick: () => pickFile('image/png,image/svg+xml,image/webp', (u) => put({ url: u })) }, 'رفع صورة كأيقونة'), h('button', { class: 'btn ghost sm', onclick: () => { delete CUS.ui.icons[ic.k]; pushUi(); paintEditor(); } }, 'رجوع للأصل')));
   }
   function tabIcons() {
     const f = CUS.focus && CUS.reg.icons.find((x) => x.k === CUS.focus);
@@ -580,9 +586,11 @@
     const scr = [['home', 'الرئيسية'], ['wallets', 'المحافظ'], ['reports', 'الالتزامات'], ['settings', 'الإعدادات'], ['login', 'الدخول']];
     const post = (m) => frame.contentWindow.postMessage({ src: 'masary-panel', ...m }, '*');
     const scrBtns = h('div', { class: 'cus-pvbar' }, scr.map(([k, t]) => h('button', { class: 'chip' + (CUS.screen === k ? ' on' : ''), onclick: () => { const wasLogin = CUS.screen === 'login'; CUS.screen = k; if (k === 'login' || wasLogin) frame.src = '/preview/index.html?screen=' + k; else post({ type: 'tab', tab: k }); scrBtns.querySelectorAll('button').forEach((b, i) => { b.className = 'chip' + (scr[i][0] === CUS.screen ? ' on' : ''); }); } }, t)));
+    const sheets = [['about', 'حول التطبيق'], ['support', 'التواصل مع الدعم'], ['quickadd', 'إضافة سريعة'], ['notif', 'الإشعارات'], ['delete', 'حذف الحساب']];
+    const sheetBar = h('div', { class: 'cus-pvbar' }, sheets.map(([k, t]) => h('button', { class: 'chip', onclick: () => post({ type: 'sheet', name: k }) }, t)));
     const pickBtn = h('button', { class: 'chip on', onclick: () => { CUS.pick = !CUS.pick; post({ type: 'mode', pick: CUS.pick }); pickBtn.className = 'chip' + (CUS.pick ? ' on' : ''); pickBtn.textContent = CUS.pick ? 'وضع التحديد: شغال' : 'وضع التصفح (بدون تحديد)'; } }, 'وضع التحديد: شغال');
     const darkBtn = h('button', { class: 'chip', onclick: () => { CUS.dark = !CUS.dark; post({ type: 'dark', on: CUS.dark }); darkBtn.className = 'chip' + (CUS.dark ? ' on' : ''); } }, 'داكن');
-    const pv = h('div', { class: 'cus-phone' }, scrBtns, h('div', { class: 'cus-pvbar' }, pickBtn, darkBtn), h('div', { class: 'cus-device' }, frame));
+    const pv = h('div', { class: 'cus-phone' }, scrBtns, sheetBar, h('div', { class: 'cus-pvbar' }, pickBtn, darkBtn), h('div', { class: 'cus-device' }, frame));
     const edit = h('div', { class: 'cus-edit', id: 'cus-edit' });
     mount(shell('#/customize', 'تخصيص التطبيق', h('div', { class: 'cus' }, edit, pv)));
     paintEditor();

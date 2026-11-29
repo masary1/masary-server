@@ -30,8 +30,8 @@ Views.home=function(){
   if(lsav!==0&&(linc>0||lexp>0))pct=Math.round((sav-lsav)/Math.abs(lsav)*100);
   var cur=s.currency;
   function M(v){return s.hideBal?'••••':fmt(v);}
-  // bell badge: people with unsettled balances, plus an unread admin broadcast
-  var dueN=0;if(d.people)d.people.forEach(function(p){if(Debts.balance(p.id)!==0)dueN++;});
+  // bell badge: unread admin broadcast + unread server notices
+  var dueN=Views.unreadNotices().length;
   var bcNew=(typeof Views.bcUnread==='function'&&Views.bcUnread());
   if(bcNew)dueN++;
   var uname=(d.auth&&d.auth.name)||'م';
@@ -46,7 +46,10 @@ Views.home=function(){
   if(ann){var ac=ann.style==='warning'?'#B7791F':(ann.style==='success'?'#0F8A5F':(ann.style==='danger'?'#C0392B':'#2E6EB5'));
     h+='<div class="card" style="border-color:'+ac+';margin-bottom:10px;'+(ann.link?'cursor:pointer':'')+'"'+(ann.link?' onclick="Views.openExt(\''+esc(ann.link)+'\')"':'')+'><div style="display:flex;gap:8px;align-items:center"><span style="color:'+ac+'">'+ic('mega')+'</span><div style="flex:1;font-size:13px;line-height:1.7">'+esc(ann.text)+'</div>'+(ann.link?ic('chev').replace('<svg','<svg style="width:16px;color:var(--sub)"'):'')+'</div></div>';}
   var up=Server.updateAvailable();
-  if(up&&up.url)h+='<div class="card" style="border-color:#2E6EB5;margin-bottom:10px;cursor:pointer" onclick="Views.openExt(\''+esc(up.url)+'\')"><div style="display:flex;gap:8px;align-items:center"><span style="color:#2E6EB5">'+ic('refresh')+'</span><div style="flex:1;font-size:13px">يتوفر تحديث جديد — اضغط للتحميل</div></div></div>';
+  if(up&&up.url){
+    var latest=up.latestVersionName||up.latestVersion||(up.latestVersionCode?String(up.latestVersionCode):'');
+    h+='<div class="card" style="border-color:var(--g);margin-bottom:10px"><div style="display:flex;gap:10px;align-items:flex-start"><span class="ic" style="background:#0F8A5F22;color:var(--g);flex:none">'+ic('refresh')+'</span><div style="flex:1"><b style="font-size:14px">يتوفر تحديث جديد للتطبيق</b><div class="st" style="margin-top:2px">'+esc(up.message||'احصل على أحدث التحسينات والميزات الجديدة')+'</div>'+(latest?'<div dir="ltr" style="margin-top:6px;font-size:13px;text-align:right"><span style="color:var(--sub)">'+esc(Server.APP_VERSION)+'</span> → <b style="color:var(--g)">'+esc(latest)+'</b></div>':'')+'</div></div><button class="btn sol" style="width:100%;margin-top:10px;background:var(--g)" onclick="Views.openExt(\''+esc(up.url)+'\')">تحديث التطبيق</button></div>';
+  }
   h+='<div class="balcard"><div class="lbl">رصيدك الحالي <button onclick="Views.toggle(\'hideBal\')">'+ic('eye')+'</button></div>'
     +'<div class="amt">'+(s.hideBal?'••••':fmt(tot))+' <small>'+esc(cur)+'</small></div>'
     +(pct===null?'':'<div class="gpill'+(pct<0?' down':'')+'">'+(pct<0?'↓':'↑')+' '+(pct<0?'':'+')+pct+'%</div><span style="font-size:11px;color:#B9CBE0;margin-right:8px">مقارنة بالشهر الماضي</span>')
@@ -112,10 +115,22 @@ Views.bills=function(){
   h+='<div class="sec">مدفوعات الفواتير</div><div class="card">'+(txs.length?Views.txList(txs):'<div class="empty">لا توجد فواتير مسجلة. سجّل عملية بتصنيف "فواتير".</div>')+'</div></div>';
   return h;
 };
+Views.unreadNotices=function(){
+  var list=(Server.cachedCfg()&&Server.cachedCfg().notices)||[];
+  var seen=Store.d.settings.seenNotices||[];
+  var now=Date.now();
+  return list.filter(function(x){return x&&!x.read&&seen.indexOf(x.id)<0&&(!x.expiresAt||Date.parse(x.expiresAt)>now);});
+};
 Views.notifCenter=function(){
   var d=Store.d,rows='';
+  // opening the list marks broadcast + notices as read, so the badge clears
+  var uns=Views.unreadNotices();
+  if(uns.length){var seen=Store.d.settings.seenNotices||[];uns.forEach(function(n){seen.push(n.id);if(Server.on()&&Server.token())Server.post('/api/v1/notices/'+n.id+'/read',{},Server.token());});Store.d.settings.seenNotices=seen;}
+  if(typeof Views.bcUnread==='function'&&Views.bcUnread()){var bc0=Views.broadcast();Store.d.settings.seenBroadcast=bc0.at;}
+  if(uns.length||Store.d.settings.seenBroadcast)Store.save();
   var bc=(typeof Views.broadcast==='function')?Views.broadcast():null;
   if(bc)rows+='<div class="li"><span class="ic" style="background:#0F8A5F22;color:var(--g)">'+ic('mega')+'</span><span class="m"><div class="tt">رسالة من الإدارة</div><div class="st">'+esc(bc.text)+'</div></span></div>';
+  uns.forEach(function(n){rows+='<div class="li"><span class="ic" style="background:#2E6EB522;color:#2E6EB5">'+ic('bell')+'</span><span class="m"><div class="tt">'+esc(n.title||'تنبيه')+'</div><div class="st">'+esc(n.body||'')+'</div></span></div>';});
   var debts=false;
   if(d.people)d.people.forEach(function(p){var b=Debts.balance(p.id);if(b!==0){debts=true;rows+='<div class="li"><span class="m"><div class="tt">'+esc(p.name)+'</div><div class="st">'+(b>0?'له عليك':'لك عليه')+'</div></span><b class="'+(b>0?'red':'grn')+'">'+fmt(Math.abs(b))+' '+esc(d.settings.currency)+'</b></div>';}});
   Sheets.sheet('التنبيهات',rows?'<div class="list" style="margin:0 0 10px">'+rows+'</div>'+(debts?'<button class="btn sol" style="width:100%" onclick="Sheets.close();App.tab(\'reports\')">فتح الالتزامات</button>':''):'<div class="empty">لا توجد تنبيهات</div>');
@@ -184,11 +199,15 @@ Views.more=function(){
 };
 Views.myData=function(){
   var a=Store.d.auth||{};
-  Views.form('بياناتي','<div class="fl"><label>الاسم</label><input class="in" id="x0" value="'+esc(a.name||'')+'"></div><div class="fl"><label>البريد الإلكتروني</label><input class="in" id="x1" dir="ltr" value="'+esc(a.email||'')+'"></div><div class="fl"><label>رقم الهاتف</label><div class="pwrap"><span class="cc">مصري +20</span><input class="in" id="x2" dir="ltr" inputmode="tel" value="'+esc(a.phone||'')+'"></div></div>','تعديل البيانات',function(){
+  Views.form('بياناتي','<div class="fl"><label>الاسم</label><input class="in" id="x0" value="'+esc(a.name||'')+'"></div><div class="fl"><label>البريد الإلكتروني</label><input class="in" id="x1" dir="ltr" value="'+esc(a.email||'')+'"></div><div class="fl"><label>رقم الهاتف</label><div class="pwrap"><span class="cc">مصري +20</span><input class="in" id="x2" dir="ltr" inputmode="tel" value="'+esc(a.phone||'')+'"></div></div><div class="sec" style="margin:12px 0 2px">تغيير كلمة السر (اختياري)</div>'+pwf('x3','كلمة السر الحالية')+pwf('x4','كلمة السر الجديدة')+pwf('x5','تأكيد كلمة السر الجديدة'),'تعديل البيانات',function(){
     var em=$('x1').value.trim().toLowerCase();
     if(em&&!Auth.validEmail(em))return 'البريد الإلكتروني غير صالح';
+    var cur=$('x3').value,nw=$('x4').value,cf=$('x5').value;
+    if(cur||nw||cf){var pe=Auth.changePw(cur,nw,cf);if(pe)return pe;}
     var e=Accounts.update(Accounts.currentId(),{name:$('x0').value.trim()||'مستخدم',email:em,phone:normPhone($('x2').value)});
-    if(!e)toast('تم حفظ البيانات');return e;});
+    if(e)return e;
+    if(cur||nw||cf){toast('تم حفظ البيانات وتغيير كلمة السر');if(Server.on()&&Server.token()){Server.changePw(cur,nw).then(function(r){if(r.ok&&r.data&&r.data.token)Server.setToken(r.data.token);else if(!r.off)toast('تغيّرت كلمة السر محليًا — لم تُزامَن مع الخادم');});}}
+    else toast('تم حفظ البيانات');});
 };
 Views.transfersSheet=function(){
   var ts=Store.d.txs.filter(function(t){return t.type==='transfer';}).sort(function(a,b){return (b.date+b.time).localeCompare(a.date+a.time);});
@@ -216,6 +235,7 @@ Views.langSheet=function(){toast('العربية هي اللغة المتاحة 
 Views.setFont=function(k){Store.d.settings.font=k;Store.save();Views.applyFont(k);Sheets.close();Views.customize();toast('تم تغيير الخط');};
 Views.settings=function(){
   var s=Store.d.settings,a=Store.d.auth,am=Views.adminMode();
+  var own=Accounts.current()&&Accounts.current().role==='owner';
   function row(i,c,t,st,fn,right,dim){return '<button class="li"'+(dim?' style="opacity:.5"':'')+' onclick="'+fn+'"><span class="ic" style="background:'+c+'22;color:'+c+'">'+ic(i)+'</span><span class="m"><div class="tt">'+t+'</div>'+(st?'<div class="st">'+st+'</div>':'')+'</span>'+(right||'<span class="ch">'+ic('chev').replace('<svg','<svg style="width:18px"')+'</span>')+'</button>';}
   function tog(i,c,t,st,k){return row(i,c,t,st,"Views.toggle('"+k+"')",'<div class="sw '+(s[k]?'on':'')+'"></div>');}
   var h=Views.head('إعداداتي',{center:true})+'<div class="screen">';
@@ -227,22 +247,12 @@ Views.settings=function(){
     +row('clock','#0F8A5F','المنطقة الزمنية','Africa/Cairo','Views.tzInfo()')
     +row('pie','#0F8A5F','إعدادات التفضيلات والمظهر','الخط، الوضع المظلم، الألوان الحركة وتفضيلات العرض','Views.customize()')
     +row('bell','#0F8A5F','الإشعارات','تنبيهات عند العمليات والديون','Views.notifSheet()')
-    +row('grid','#0F8A5F','الويدجت','ملخصات آمنة تظهر على شاشة الهاتف الرئيسية',"toast('الويدجت غير متاح في هذا الإصدار')",null,1)
-    +(Server.flag('enable_reports')?row('list','#0F8A5F','الالتزامات','إدارة الديون: لك وعليك وتسجيل الأقساط',"App.tab('reports')"):'')+row('tour','#0F8A5F','جولة إرشادية','إعادة شرح أهم أزرار التطبيق خطوة بخطوة','Views.tour(0)')+'</div>';
+    +'</div>';
   h+='<div class="sec">الأمان</div><div class="list">'
-    +tog('lock','#0F8A5F','حماية التطبيق برمز قفل','تفعيل رمز لحماية التطبيق على هذا الجهاز','lock')
     +tog('finger','#0F8A5F','الدخول بالقياسات الحيوية','تسجيل دخول سريع بالبصمة على هذا الجهاز','bio')
     +tog('lock','#0F8A5F','قفل التطبيق بالقياسات الحيوية','اطلب بصمة الوجه أو البصمة عند فتح التطبيق أو الرجوع إليه','bgLock')+'</div>';
-  h+='<div class="sec">المزامنة والبيانات</div>'
-    +'<div class="card" style="display:flex;align-items:center;gap:10px"><span class="ic" style="background:#0F8A5F22;color:var(--g)">'+ic('check')+'</span><span class="m" style="flex:1"><div class="tt" style="font-size:13px">آخر نسخة محلية: '+esc(s.lastSync||'لم تُحفظ بعد')+'</div></span><button class="pill" style="background:var(--g);color:#fff;border:0" onclick="Views.syncNow()">'+ic('refresh').replace('<svg','<svg style="width:14px;height:14px"')+' حفظ الآن</button></div>'
-    +(Server.on()?(function(){var ln=Server.lastNet();var conn=ln&&ln.ok;var sub=conn?('متصل — آخر مزامنة ناجحة '+new Date(ln.at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})):(ln?'غير متصل — التطبيق يعمل محليًا بآخر نسخة محفوظة':'لم تتم مزامنة مع الخادم بعد');return '<div class="card" style="display:flex;align-items:center;gap:10px"><span class="ic" style="background:'+(conn?'#0F8A5F':'#B7791F')+'22;color:'+(conn?'var(--g)':'#B7791F')+'">'+ic('globe')+'</span><span class="m" style="flex:1"><div class="tt" style="font-size:13px">الاتصال بالخادم</div><div class="st">'+sub+'</div></span><button class="pill" style="background:var(--g);color:#fff;border:0" onclick="Views.pingServer()">'+ic('refresh').replace('<svg','<svg style="width:14px;height:14px"')+' تحقق</button></div>';})():'')
-    +'<div class="list">'
-    +row('refresh','#0F8A5F','مراجعة كاملة','فحص البيانات وإصلاح العمليات المفقودة','Views.review()')
-    +row('tools','#0F8A5F','إصلاح بيانات هذا الجهاز','يعيد تحميل بيانات حسابك إذا ظهرت أرقام أو عناصر غير محدثة','Views.repair()')
-    +(Server.flag('enable_export')?row('imp','#0F8A5F','تصدير واستيراد','نسخة احتياطية JSON وتصدير CSV واستيراد نسخة',"App.go('backup')")
-    +row('exp','#0F8A5F','نسخ احتياطي','حفظ نسخة JSON كاملة في مجلد التنزيلات',"Views.doExport('json')"):'')
-    +row('trash','#0F8A5F','سلة المهملات','استرجاع العناصر المحذوفة إلى مواضعها الأصلية',"App.go('trash')")
-    +row('wipe','#C0392B','تصفير البيانات','حذف بيانات حسابك كليًا أو حسب الأقسام بعد تحقق آمن','Views.wipe()')+'</div>';
+  if(own&&Server.on())h+='<div class="sec">المزامنة والبيانات</div>'
+    +(function(){var ln=Server.lastNet();var conn=ln&&ln.ok;var sub=conn?('متصل — آخر مزامنة ناجحة '+new Date(ln.at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})):(ln?'غير متصل — التطبيق يعمل محليًا بآخر نسخة محفوظة':'لم تتم مزامنة مع الخادم بعد');return '<div class="card" style="display:flex;align-items:center;gap:10px"><span class="ic" style="background:'+(conn?'#0F8A5F':'#B7791F')+'22;color:'+(conn?'var(--g)':'#B7791F')+'">'+ic('globe')+'</span><span class="m" style="flex:1"><div class="tt" style="font-size:13px">الاتصال بالخادم</div><div class="st">'+sub+'</div></span><button class="pill" style="background:var(--g);color:#fff;border:0" onclick="Views.pingServer()">'+ic('refresh').replace('<svg','<svg style="width:14px;height:14px"')+' تحقق</button></div>';})();
   h+='<div class="sec">الحساب</div>';
   // subscription state (trial / expiry / grace) from the server config
   var sub=Server.on()?Server.subscription():null;
@@ -259,14 +269,12 @@ Views.settings=function(){
   h+='<div class="list">';
   if(App.isGuest())h+=row('out','#B7791F','تسجيل الدخول أو إنشاء حساب','الخروج من وضع الضيف (تبقى بيانات الضيف محفوظة)','App.exitGuest()');
   else h+=(am==='browser'?row('shield','#0B2D5B','لوحة المدير','فتح لوحة التحكم في المتصفح','Views.openAdminPanel()'):(am==='local'?row('shield','#0B2D5B','لوحة المدير','إدارة الحسابات والباقات والرسائل','Views.adminGate()'):''))
-    +row('mail','#0F8A5F','البريد الإلكتروني',esc(a.email),'Views.changeEmail()')
     +row('cash','#0F8A5F','الباقة',(function(){var c=Accounts.current();if(!c)return '';var sub0=Server.subscription();var sn=Server.planName((sub0&&sub0.planId)||c.plan);if(sn)return esc(sn);var p=Accounts.planById(c.plan);return esc(p?p.name:'المجانية');})(),'Views.planSheet()')
-    +row('key','#0F8A5F','كلمة السر','تغيير كلمة السر','Views.changePw()')
     +row('out','#B7791F','تسجيل الخروج','الخروج من الحساب على هذا الجهاز','Views.signOut()')
-    +row('trash','#C0392B','حذف الحساب','إرسال طلب حذف آمن خلال 30 يوم','Views.delAccount()');
-  if(Server.content('about')||Server.content('support_phone')||Server.content('support_email')||Server.content('terms_url')||Server.content('privacy_url'))h+=row('info','#0F8A5F','حول التطبيق','الدعم والشروط والخصوصية','Views.aboutSheet()');
+    +row('trash','#C0392B','حذف الحساب','حذف حسابك وبياناتك نهائيًا','Views.delAccount()');
+  if(Server.content('about')||Server.content('support_phone')||Server.content('support_email')||Server.content('support_whatsapp')||Server.content('support_telegram')||Server.content('terms_url')||Server.content('privacy_url'))h+=row('info','#0F8A5F','حول التطبيق','الدعم والشروط والخصوصية','Views.aboutSheet()');
   h+='</div>';
-  return h+'<div style="text-align:center;color:var(--sub);font-size:12px;margin-top:16px">مصاري · الإصدار 2.9.2</div></div>';
+  return h+'<div style="text-align:center;color:var(--sub);font-size:12px;margin-top:16px">مصاري · الإصدار 2.9.3</div></div>';
 };
 Views.langSheet=function(){
   Sheets.pickList('تغيير اللغة',[{v:'ar',label:'العربية · Arabic',on:true},{v:'en',label:'English'},{v:'fr',label:'Français'},{v:'es',label:'Español'},{v:'de',label:'Deutsch'},{v:'tr',label:'Türkçe'}],function(v){if(v!=='ar')toast('العربية هي اللغة المتاحة حاليًا');},'بحث');
@@ -277,17 +285,6 @@ Views.notifSheet=function(){
   Sheets.sheet('الإشعارات','<div class="li"><span class="m"><div class="tt">تنبيه العمليات المتكررة</div><div class="st">إشعار عند إضافة عمليات متكررة مستحقة عند فتح التطبيق</div></span><div class="sw '+(s.notifDue!==false?'on':'')+'" onclick="Views.togNotif()"></div></div>');
 };
 Views.togNotif=function(){var s=Store.d.settings;s.notifDue=(s.notifDue===false);Store.save();Sheets.close();Views.notifSheet();};
-Views.tour=function(i){
-  var steps=[['أضف','plus','زر (+) في الأسفل يفتح إضافة عملية جديدة: دخل أو مصروف أو تحويل بين المحافظ.'],['المحافظ','wallet','تبويب المحافظ يعرض أرصدتك ومحافظك، واضغط أي محفظة لعرض عملياتها.'],['الالتزامات','list','تبويب الالتزامات يدير الديون: لك وعليك، مع تسجيل الأقساط.'],['المزيد','more','تبويب المزيد يصل بك إلى بروفايلك والإعدادات والنسخ الاحتياطي.']];
-  i=i||0;var st=steps[i],last=(i+1>=steps.length);
-  Sheets.sheet('جولة إرشادية','<div style="text-align:center;padding:8px 0"><div style="color:var(--g);margin-bottom:10px">'+ic(st[1]).replace('<svg','<svg style="width:34px;height:34px"')+'</div><div style="font-weight:600;font-size:16px;margin-bottom:6px">'+st[0]+'</div><div style="color:var(--sub);font-size:13px;line-height:1.7">'+st[2]+'</div><div style="color:var(--sub);font-size:12px;margin-top:10px">'+(i+1)+' / '+steps.length+'</div></div>','<button class="btn" onclick="Sheets.close()">تخطي</button><button class="btn sol" style="flex:2" onclick="'+(last?'Sheets.close()':'Sheets.close();Views.tour('+(i+1)+')')+'">'+(last?'تم':'التالي')+'</button>');
-};
-Views.repair=function(){Store.load();Store.save();App.keepScroll();App.render();toast('تم إصلاح بيانات هذا الجهاز');};
-Views.syncNow=function(){
-  var t=time12(nowTime());Store.d.settings.lastSync=t;Store.save();
-  try{var rb=JSON.parse(localStorage.getItem(Store.key()+'.rb')||'[]');rb.unshift({t:Date.now(),d:Backup.json()});localStorage.setItem(Store.key()+'.rb',JSON.stringify(rb.slice(0,3)));}catch(e){}
-  App.keepScroll();App.render();toast('تم حفظ نسخة محلية');
-};
 // manual server reachability check from settings: proves the connection state
 // on the device instead of leaving the user guessing why plans look local.
 Views.pingServer=function(){
@@ -321,57 +318,56 @@ Views.form=function(title,fields,okLabel,fn){
 };
 Sheets._run=function(){var e=this._fn();if(e){$('ferr').textContent=e;return;}this.close();};
 function pwf(id,l){return '<div class="fl"><label>'+l+'</label><input class="in" id="'+id+'" type="password" dir="ltr"></div>';}
-Views.changeEmail=function(){Views.form('تغيير البريد الإلكتروني','<div class="fl"><label>البريد الجديد</label><input class="in" id="x1" type="email" dir="ltr"></div>'+pwf('x2','كلمة السر الحالية'),'حفظ',function(){var e=Auth.changeEmail($('x1').value,$('x2').value);if(!e)toast('تم تغيير البريد');return e;});};
-Views.changePw=function(){Views.form('تغيير كلمة السر',pwf('x1','كلمة السر الحالية')+pwf('x2','كلمة السر الجديدة')+pwf('x3','تأكيد كلمة السر الجديدة'),'حفظ',function(){var cur=$('x1').value,nw=$('x2').value;var e=Auth.changePw(cur,nw,$('x3').value);if(!e){toast('تم تغيير كلمة السر');if(Server.on()&&Server.token()){Server.changePw(cur,nw).then(function(r){if(r.ok&&r.data&&r.data.token)Server.setToken(r.data.token);else if(!r.off)toast('تغيّرت محليًا — لم تُزامَن مع الخادم');});}}return e;});};
 Views.signOut=function(){
   if(App.isGuest()){App.exitGuest();return;}
   Sheets.sheet('تسجيل الخروج','<div style="text-align:center;padding:6px 0"><div style="color:#B7791F;margin-bottom:10px">'+ic('out').replace('<svg','<svg style="width:34px;height:34px"')+'</div><div style="color:var(--sub);font-size:13px;line-height:1.7">سيتم تسجيل خروجك من هذا الجهاز. ستحتاج لإعادة تسجيل الدخول لاستخدام التطبيق.</div></div><button class="btn sol" style="width:100%;background:#B7791F;margin-bottom:8px" onclick="Sheets.close();Auth.signOut();App.s.stack=[];App.render()">تسجيل الخروج</button><button class="btn" style="width:100%" onclick="Sheets.close()">إلغاء</button>');
 };
 Views.delAccount=function(){
-  Sheets.sheet('حذف الحساب','<div style="text-align:center;padding:6px 0"><div style="color:var(--red);margin-bottom:10px">'+ic('trash').replace('<svg','<svg style="width:34px;height:34px"')+'</div><div style="color:var(--sub);font-size:13px;line-height:1.7">سيتم إرسال طلب حذف الحساب وتسجيل خروجك تلقائيًا. سيتم إبقاء بيانات الدخول خلال 30 يومًا، ويمكنك إلغاء الطلب قبل هذه المدة بتسجيل الدخول مرة أخرى.</div></div><button class="btn sol" style="width:100%;background:var(--red);margin-bottom:8px" onclick="Views.doDelAccount()">إرسال طلب الحذف</button><button class="btn" style="width:100%" onclick="Sheets.close()">رجوع</button>');
+  Sheets.sheet('حذف الحساب','<div style="text-align:center;padding:6px 0"><div style="color:var(--red);margin-bottom:10px">'+ic('trash').replace('<svg','<svg style="width:34px;height:34px"')+'</div><div style="color:var(--sub);font-size:13px;line-height:1.7;margin-bottom:10px">سيتم حذف حسابك وجميع بياناتك نهائيًا من الخادم ومن هذا الجهاز، ولا يمكن التراجع عن ذلك.<br>بدون اتصال بالإنترنت لن يصل الطلب للخادم — سيُحفظ على جهازك فقط.</div></div><div style="text-align:right">'+pwf('delpw','كلمة السر للتأكيد')+'</div><div class="err" id="delerr"></div>','<button class="btn" onclick="Sheets.close()">رجوع</button><button class="btn sol" style="flex:2;background:var(--red)" onclick="Views.doDelAccount()">حذف الحساب نهائيًا</button>');
 };
 Views.doDelAccount=function(){
   var c=Accounts.current();if(!c){Sheets.close();return;}
   if(c.role==='owner'){Sheets.close();toast('لا يمكن حذف حساب المالك من داخل التطبيق');return;}
+  var pw=($('delpw')&&$('delpw').value)||'';
+  if(!pw){$('delerr').textContent='أدخل كلمة السر للتأكيد';return;}
+  if(!Auth.check(pw)){$('delerr').textContent='كلمة السر غير صحيحة';return;}
+  if(Server.on()&&Server.token()){
+    Server.deleteMe(pw).then(function(r){
+      if(r.off){Views._delLocal(c);return;}
+      if(!r.ok){var e=$('delerr');if(e)e.textContent=Server.errMsg(r,'تعذر حذف الحساب — حاول مرة أخرى');return;}
+      var id=c.id;
+      Sheets.close();Accounts.signOut();Accounts.remove(id);Store.load();Accounts.applySession();
+      App.s.stack=[];App.s.auth=null;App.render();
+      toast('تم حذف حسابك نهائيًا');
+    });
+    return;
+  }
+  Views._delLocal(c);
+};
+// offline fallback: no connection, so nothing reaches the server — say exactly that
+Views._delLocal=function(c){
   c.delReq=Date.now();Accounts.save();
   Accounts.signOut();Store.d.signedIn=false;
-  Sheets.close();App.s.stack=[];App.render();toast('تم إرسال طلب حذف الحساب');
+  Sheets.close();App.s.stack=[];App.s.auth=null;App.render();
+  toast('لا يوجد اتصال بالخادم — حُفظ طلب حذف الحساب على جهازك فقط، ولم يُحذف حسابك بعد');
 };
-Views.wipe=function(){Views.form('تصفير البيانات','<div style="color:var(--sub);line-height:1.6">سيتم حفظ نسخة احتياطية في مجلد التنزيلات أولًا، ثم حذف كل المحافظ والعمليات. الحساب يبقى.</div>'+pwf('x1','كلمة السر للتأكيد'),'تصفير',function(){
-  if(!Auth.check($('x1').value))return 'كلمة السر غير صحيحة';
-  var r=Backup.save('masary-before-wipe-'+todayStr()+'.json',Backup.json(),'application/json');
-  Store.d.wallets=[{id:uid(),name:'محفظتي',desc:'',icon:'w1_house',color:'#0F8A5F',isDefault:true,opening:0,baseInc:0,baseExp:0,archived:false}];Store.d.settings.defaultWallet=Store.d.wallets[0].id;Store.d.txs=[];Store.d.people=[];Store.d.debts=[];Store.d.trash=[];Store.save();App.s.stack=[];toast('تم التصفير وحُفظت نسخة قبل ذلك');return null;});};
-Views.backup=function(){
-  function row(i,c,t,s,fn){return '<button class="li" onclick="'+fn+'"><span class="ic" style="background:'+c+'22;color:'+c+'">'+ic(i)+'</span><span class="m"><div class="tt">'+t+'</div><div class="st">'+s+'</div></span></button>';}
-  var rb=[];try{rb=JSON.parse(localStorage.getItem(Store.key()+'.rb')||'[]');}catch(e){}
-  return Views.head('تصدير واستيراد',{center:true,left:'<span style="width:40px;order:3"></span>'})+'<div class="screen"><div class="sec">تصدير</div><div class="list">'+row('exp','#0F8A5F','نسخة احتياطية JSON','كل المحافظ والعمليات والمرفقات',"Views.doExport('json')")+row('exp','#2E6EB5','تصدير CSV','جدول العمليات لفتحه في Excel',"Views.doExport('csv')")+'</div><div class="sec">استيراد</div><div class="list">'+row('imp','#B7791F','استيراد من ملف نسخة احتياطية','يستبدل البيانات الحالية بمحتوى الملف','Views.doImport()')+row('refresh','#6B4FA0','استعادة آخر نسخة تلقائية',rb.length?'آخر نسخة: '+new Date(rb[0].t).toLocaleString('ar-EG'):'لا توجد نسخة بعد','Views.restoreRolling()')+'</div></div>';
-};
-Views.doExport=function(k){
-  var r=k==='json'?Backup.save('masary-backup-'+todayStr()+'.json',Backup.json(),'application/json'):Backup.save('masary-transactions-'+todayStr()+'.csv',Backup.csv(),'text/csv');
-  toast(r&&r!=='ok'?r:'تم الحفظ في مجلد التنزيلات');
-};
-Views.doImport=function(){
-  var i=$('import-file');i.accept='application/json,.json';
-  i.onchange=function(){var f=i.files[0];if(!f)return;var r=new FileReader();r.onload=function(){
-    Sheets.confirm('استبدال البيانات؟','سيتم استبدال المحافظ والعمليات الحالية بمحتوى الملف.','استيراد',function(){var e=Backup.restore(r.result);if(e)toast(e);else{toast('تم الاستيراد');App.s.stack=[];App.render();}});};r.readAsText(f);i.value='';};
-  i.click();
-};
-Views.restoreRolling=function(){
-  var rb=[];try{rb=JSON.parse(localStorage.getItem(Store.key()+'.rb')||'[]');}catch(e){}if(!rb.length){toast('لا توجد نسخة');return;}
-  Sheets.confirm('استعادة النسخة التلقائية؟','سيتم استبدال البيانات الحالية بآخر نسخة محفوظة تلقائيًا.','استعادة',function(){var o=JSON.parse(rb[0].d);o.app='masarif';var e=Backup.restore(JSON.stringify(o));toast(e||'تمت الاستعادة');App.render();});
-};
-Views.trash=function(){
-  var tr=Store.d.trash.slice().reverse();
-  var rows=tr.map(function(x){var n=x.kind==='wallet'?'محفظة: '+esc(x.wallet.name):'عملية: '+esc(x.txs[0].title||'');
-    return '<div class="li"><span class="m"><div class="tt">'+n+'</div><div class="st">'+new Date(x.at).toLocaleString('ar-EG')+'</div></span><button class="pill" onclick="Views.restoreTrash(\''+x.id+'\')">استرجاع</button></div>';}).join('');
-  return Views.head('سلة المهملات',{center:true,left:'<span style="width:40px;order:3"></span>'})+'<div class="screen">'+(rows?'<div class="list">'+rows+'</div><button class="btn" style="margin:16px 18px;width:calc(100% - 36px);color:var(--red)" onclick="Views.emptyTrash()">تفريغ السلة</button>':'<div class="empty">السلة فارغة</div>')+'</div>';
-};
-Views.restoreTrash=function(id){
-  var d=Store.d,x=d.trash.filter(function(t){return t.id===id;})[0];if(!x)return;
-  if(x.kind==='wallet'){d.wallets.push(x.wallet);}
-  x.txs.forEach(function(t){d.txs.push(t);});
-  d.trash=d.trash.filter(function(t){return t.id!==id;});Store.save();App.render();toast('تم الاسترجاع');
-};
-Views.emptyTrash=function(){Sheets.confirm('تفريغ السلة؟','سيتم حذف العناصر نهائيًا.','تفريغ',function(){Store.d.trash=[];Store.save();App.render();},true);};
 // More tab: 'more' view reached via App.tab; back button on settings returns here
 Views.signin2=null;
+
+// ---- quick add (+) sheet: the essentials only ----
+Views.qaTx=function(type,recur){
+  if(!Store.d.wallets.length){Sheets.walletForm();toast('أنشئ محفظة أولًا');return;}
+  Sheets.addTx();
+  if(type)Sheets.setType(type);
+  if(recur){Sheets.set('recur',true);Sheets.drawTx();}
+};
+Views.quickAdd=function(){
+  function tile(bg,fg,icn,label,fn){return '<button class="qtile" style="background:'+bg+'" onclick="'+fn+'"><span class="qi" style="color:'+fg+'">'+icL(icn)+'</span>'+label+'</button>';}
+  Sheets.sheet('إضافة سريعة','<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:6px 0">'
+    +tile('#E4F7EF','#00A87C','nplus','إضافة عملية',"Views.qaTx()")
+    +tile('#FDEBE3','#E8833A','tdn','إضافة مصروف',"Views.qaTx('expense')")
+    +tile('#E3EEFA','#5B7DB1','tswap','تحويل',"Views.qaTx('transfer')")
+    +tile('#F3E8FD','#8B5CF6','nledger','إضافة دين',"Debts.quickAdd('customer')")
+    +tile('#FFF3D6','#B7791F','tfile','إضافة التزام',"Views.qaTx('',true)")
+    +'</div>');
+};

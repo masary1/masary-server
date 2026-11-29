@@ -103,9 +103,8 @@ var Sheets={
     this.open('<div class="sh"><div class="hd">'+esc(t.attach.name)+'</div><div class="body">'+(/^data:image/.test(t.attach.data)?'<img style="width:100%" src="'+t.attach.data+'">':'<a class="btn" href="'+t.attach.data+'" download="'+esc(t.attach.name)+'">حفظ الملف</a>')+'</div></div>');},
   delTx:function(id){
     var d=Store.d,t=d.txs.filter(function(x){return x.id===id;})[0],rm=t.linkId?d.txs.filter(function(x){return x.linkId===t.linkId;}):[t];
-    d.trash.push({id:uid(),kind:'tx',at:Date.now(),txs:rm});
     var ids=rm.map(function(x){return x.id;});d.txs=d.txs.filter(function(x){return ids.indexOf(x.id)<0;});
-    Store.save();this.root().innerHTML='';App.render();toast('نُقلت إلى سلة المهملات');
+    Store.save();this.root().innerHTML='';App.render();toast('تم الحذف نهائيًا');
   },
   filter:function(){
     var cur=App.s.filter;

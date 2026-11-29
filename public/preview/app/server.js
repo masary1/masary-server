@@ -5,7 +5,7 @@ var Server=(function(){
   var S={};
   // ==== one configurable place: point this at the deployed server and rebuild ====
   S.BASE_URL='https://masary-app-one.vercel.app';
-  S.APP_VERSION='2.9.2';S.APP_VC=23;
+  S.APP_VERSION='2.9.3';S.APP_VC=24;
   S.on=function(){return !!S.BASE_URL;};
   S.device=function(){return {appVersion:S.APP_VERSION,versionCode:S.APP_VC,platform:'android'};};
   S.cfgKey=function(){var c=Accounts.currentId();return 'masarif.srv.cfg.'+(c||'anon');};
@@ -59,6 +59,7 @@ var Server=(function(){
   S.applyCfg=function(cfg,fromCache){
     if(!cfg)return;
     if(!fromCache)S.setCfg(cfg);
+    if(typeof MasaryUI!=='undefined')MasaryUI.apply(cfg.ui);
     // blocking states, in contract order: suspended, force update, maintenance
     if(cfg.suspended&&cfg.suspended.message)App.s.blocked={kind:'suspended',message:cfg.suspended.message};
     else if(cfg.update&&cfg.update.forceUpdate)App.s.blocked={kind:'update',message:cfg.update.message||'يتوفر تحديث إلزامي للتطبيق',url:cfg.update.url||''};
@@ -97,7 +98,7 @@ var Server=(function(){
   S.contentOf=function(cfg,k){var c=(cfg&&cfg.content)||(S.cachedCfg()&&S.cachedCfg().content)||{};return c[k]||'';};
   S.content=function(k){return S.contentOf(null,k);};
   S.announcement=function(){var c=S.cachedCfg();var a=c&&c.announcement;return (a&&a.text)?a:null;};
-  S.updateAvailable=function(){var c=S.cachedCfg();return (c&&c.update&&c.update.updateAvailable&&!c.update.forceUpdate)?c.update:null;};
+  S.updateAvailable=function(){var c=S.cachedCfg();return (c&&c.update&&!c.update.forceUpdate&&(c.update.updateAvailable||c.update.latestVersionCode>S.APP_VC))?c.update:null;};
   S.plans=function(){var c=S.cachedCfg();return (c&&c.plans)||null;};
   S.planById=function(id){var p=S.plans()||[];var r=p.filter(function(x){return x.id===id;});return r[0]||null;};
   S.planName=function(id){var p=S.planById(id);return p?(p.nameAr||p.name):null;};
