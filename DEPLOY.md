@@ -1,3 +1,5 @@
+> Vercel option (no card): see DEPLOY-VERCEL-AR.md. Render below needs a card for verification.
+
 # نشر مصاري مجاناً: صفحة واحدة / Deploy Masary for free (one page)
 
 Total time: about 20 minutes. Cost: 0. No domain. You do all signups yourself. Never paste passwords or the database string into chat: they go only into the Render form below (or a secure vault link if the assistant sends you one).

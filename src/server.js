@@ -7,21 +7,35 @@ const U = require('./util');
 const { open } = require('./db');
 const { HttpError, bad, str } = U;
 
+const SERVERLESS = !!process.env.VERCEL;
+
 async function createApp(opts = {}) {
   const dataDir = path.resolve(opts.dataDir || process.env.DATA_DIR || './data');
   const db = await open({ dataDir, databaseUrl: opts.databaseUrl ?? process.env.DATABASE_URL });
   const q = db.q;
-  const trustProxy = (opts.trustProxy ?? process.env.TRUST_PROXY) == 1;
-  const publicUrl = (opts.publicUrl || process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+  if (SERVERLESS && db.dialect !== 'postgres') throw new Error('DATABASE_URL is missing. Add the Neon connection string in Vercel > Settings > Environment Variables, then redeploy.');
+  const trustProxy = SERVERLESS || (opts.trustProxy ?? process.env.TRUST_PROXY) == 1;
+  const publicUrl = (opts.publicUrl || process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL : '') || '').replace(/\/+$/, '');
 
   let secret = opts.jwtSecret || process.env.JWT_SECRET;
+  // Serverless has no writable disk for a saved secret. Without JWT_SECRET, derive a stable one from the database URL (a secret only the owner holds).
+  if (!secret && SERVERLESS) secret = crypto.createHmac('sha256', String(opts.databaseUrl ?? process.env.DATABASE_URL ?? '')).update('masary-jwt-v1').digest('base64url');
   if (!secret) {
     const f = path.join(dataDir, '.jwt_secret');
     if (fs.existsSync(f)) secret = fs.readFileSync(f, 'utf8').trim();
     else { secret = crypto.randomBytes(48).toString('base64url'); fs.writeFileSync(f, secret, { mode: 0o600 }); }
   }
-  const limiter = new U.RateLimiter();
-  setInterval(() => limiter.sweep(), 600e3).unref();
+  // Rate limits: in memory for SQLite (single process); stored in Postgres otherwise, so they hold across serverless instances.
+  const memLimiter = new U.RateLimiter();
+  const limiter = db.dialect !== 'postgres' ? memLimiter : {
+    async check(key, max, windowMs) {
+      const now = Date.now(), old = now - windowMs;
+      const r = await q.one('INSERT INTO rate_limits(key,window_start,n) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET n = CASE WHEN rate_limits.window_start < ? THEN 1 ELSE rate_limits.n + 1 END, window_start = CASE WHEN rate_limits.window_start < ? THEN ? ELSE rate_limits.window_start END RETURNING n, window_start', key, now, old, old, now);
+      return r.n > max ? Math.ceil((Number(r.window_start) + windowMs - now) / 1000) : 0;
+    },
+    async reset(key) { await q.run('DELETE FROM rate_limits WHERE key=?', key); },
+  };
+  if (!SERVERLESS) setInterval(() => memLimiter.sweep(), 600e3).unref();
 
   // ---------- owner bootstrap ----------
   async function ensureOwner() {
@@ -40,7 +54,8 @@ async function createApp(opts = {}) {
     return generated ? { id, password: pw } : { id };
   }
   if (process.env.RENDER && db.dialect !== 'postgres') console.warn('WARNING: running on Render without DATABASE_URL. The disk is wiped on every restart, so all data will be lost. Set DATABASE_URL to a Postgres database.');
-  const bootstrap = await ensureOwner();
+  let bootstrap = null;
+  try { bootstrap = await ensureOwner(); } catch (e) { if (!(await q.one("SELECT id FROM accounts WHERE role='owner'"))) throw e; } // lost a race with another cold start
 
   // ---------- helpers ----------
   const tokenFor = (acc, aud, ttl) => U.signJwt({ sub: acc.id, role: acc.role, tv: acc.token_version, aud }, secret, ttl);
@@ -76,12 +91,12 @@ async function createApp(opts = {}) {
   }
   async function loginFlow(req, body, aud) {
     const ip = clientIp(req);
-    const wait = limiter.check('login:ip:' + ip, 20, 15 * 60e3);
+    const wait = await limiter.check('login:ip:' + ip, 20, 15 * 60e3);
     if (wait) throw new HttpError(429, 'rate_limited', 'Too many attempts', { retryAfter: wait });
     const idf = str(body.identifier, { field: 'identifier', required: true, max: 120 });
     const pw = str(body.password, { field: 'password', required: true, max: 128, trim: false });
     const key = 'login:id:' + idf.toLowerCase();
-    const w2 = limiter.check(key, 6, 15 * 60e3);
+    const w2 = await limiter.check(key, 6, 15 * 60e3);
     if (w2) throw new HttpError(429, 'rate_limited', 'Too many attempts for this account', { retryAfter: w2 });
     let acc; try { acc = (await findByIdentifier(idf)); } catch { acc = null; }
     const ok = acc ? U.verifyPassword(pw, acc.password_hash) : (U.verifyPassword(pw, 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='), false);
@@ -89,7 +104,7 @@ async function createApp(opts = {}) {
     if (acc.status === 'suspended') throw new HttpError(403, 'account_suspended', suspendedMessage(acc, await db.getSettings()), { reason: acc.suspend_reason || 'admin' });
     if (aud === 'admin' && !['owner', 'admin'].includes(acc.role)) throw new HttpError(403, 'forbidden', 'Admin role required');
     if (aud === 'app' && (await db.getSettings()).flags.maintenance_mode && acc.role === 'user') throw new HttpError(503, 'maintenance', (await db.getSettings()).content.maintenance_message);
-    limiter.reset(key);
+    await limiter.reset(key);
     const dev = body.device || {};
     (await touch(acc.id, { appVersion: dev.appVersion, versionCode: Number.isInteger(dev.versionCode) ? dev.versionCode : null, platform: dev.platform }));
     if (aud === 'admin') (await db.audit(acc, 'login', acc.id));
@@ -163,10 +178,20 @@ async function createApp(opts = {}) {
     for (const a of await q.all('SELECT id,name FROM accounts WHERE deleted_at IS NOT NULL AND deleted_at<?', purgeBefore)) {
       await q.run('DELETE FROM notice_reads WHERE account_id=?', a.id); await q.run('DELETE FROM accounts WHERE id=?', a.id); await db.audit(null, 'account.purged', a.id, { name: a.name }); out.purged++;
     }
+    if (db.dialect === 'postgres') await q.run('DELETE FROM rate_limits WHERE window_start < ?', Date.now() - 3600e3);
     return out;
   }
-  const sweepTimer = setInterval(() => sweep().catch((e) => console.error('sweep failed', e.message)), 10 * 60e3); sweepTimer.unref();
-  sweep().catch((e) => console.error('sweep failed', e.message));
+  // Long-running server: sweep on a timer. Serverless: sweep lazily (see maybeSweep), since nothing runs between requests.
+  let lastSweep = 0;
+  async function maybeSweep() {
+    if (Date.now() - lastSweep < 5 * 60e3) return;
+    lastSweep = Date.now();
+    try { await sweep(); } catch (e) { console.error('sweep failed', e.message); }
+  }
+  if (!SERVERLESS) {
+    const sweepTimer = setInterval(() => maybeSweep(), 10 * 60e3); sweepTimer.unref();
+    maybeSweep();
+  }
 
   // ---------- routes ----------
   const routes = [];
@@ -180,7 +205,7 @@ async function createApp(opts = {}) {
   // ----- app (end users) -----
   route('POST', '/api/v1/auth/register', async ({ req, body }) => {
     const ip = clientIp(req);
-    const w = limiter.check('reg:' + ip, Number(process.env.REGISTER_LIMIT) || 8, 3600e3);
+    const w = await limiter.check('reg:' + ip, Number(process.env.REGISTER_LIMIT) || 8, 3600e3);
     if (w) throw new HttpError(429, 'rate_limited', 'Too many sign-ups', { retryAfter: w });
     const s = (await db.getSettings());
     if (!s.flags.allow_registration) throw new HttpError(403, 'registration_closed', 'Registration is closed');
@@ -644,6 +669,10 @@ async function createApp(opts = {}) {
   }
   function readBody(req) {
     return new Promise((resolve, reject) => {
+      if (req.body !== undefined && req.body !== null && !req.readable) { // some hosts pre-parse the body
+        let b = req.body; if (Buffer.isBuffer(b)) b = b.toString(); if (typeof b === 'string') { if (!b) return resolve({}); try { b = JSON.parse(b); } catch { return reject(bad('Body must be a JSON object')); } }
+        return b && typeof b === 'object' && !Array.isArray(b) ? resolve(b) : reject(bad('Body must be a JSON object'));
+      }
       let n = 0; const chunks = [];
       req.on('data', (c) => { n += c.length; if (n > 100e3) { reject(new HttpError(413, 'too_large', 'Body too large')); req.destroy(); } else chunks.push(c); });
       req.on('end', () => {
@@ -686,7 +715,7 @@ async function createApp(opts = {}) {
     }
   });
   server.requestTimeout = 15000; server.headersTimeout = 10000;
-  return { server, db, bootstrap, sweep };
+  return { server, db, bootstrap, sweep, maybeSweep };
 }
 
 if (require.main === module) {

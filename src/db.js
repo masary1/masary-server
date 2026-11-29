@@ -53,6 +53,7 @@ const schema = (pg) => `
     method TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', period_days INTEGER, expires_after TEXT, created_at TEXT NOT NULL, created_by TEXT);
   CREATE INDEX IF NOT EXISTS idx_payments_account ON payments(account_id);
   CREATE TABLE IF NOT EXISTS notice_reads(notice_id TEXT NOT NULL, account_id TEXT NOT NULL, read_at TEXT NOT NULL, PRIMARY KEY(notice_id, account_id));
+  CREATE TABLE IF NOT EXISTS rate_limits(key TEXT PRIMARY KEY, window_start BIGINT NOT NULL, n INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS audit(
     id ${pg ? 'BIGSERIAL' : 'INTEGER'} PRIMARY KEY ${pg ? '' : 'AUTOINCREMENT'}, ts TEXT NOT NULL, actor_id TEXT, actor_name TEXT,
     action TEXT NOT NULL, target TEXT, detail TEXT);
@@ -64,14 +65,14 @@ async function open({ dataDir, databaseUrl }) {
     const { Pool, types } = require('pg');
     types.setTypeParser(20, (v) => Number(v)); // bigint -> number
     const local = /localhost|127\.0\.0\.1/.test(databaseUrl);
-    const pool = new Pool({ connectionString: databaseUrl, max: 5, ssl: local || /sslmode=disable/.test(databaseUrl) ? false : { rejectUnauthorized: false } });
+    const pool = new Pool({ connectionString: databaseUrl, max: process.env.VERCEL ? 1 : 5, ssl: local || /sslmode=disable/.test(databaseUrl) ? false : { rejectUnauthorized: false } });
     const conv = (sql) => { let i = 0; return sql.replace(/\?/g, () => '$' + ++i); };
     q = {
       one: async (sql, ...a) => (await pool.query(conv(sql), a)).rows[0],
       all: async (sql, ...a) => (await pool.query(conv(sql), a)).rows,
       run: async (sql, ...a) => ({ changes: (await pool.query(conv(sql), a)).rowCount }),
     };
-    await pool.query(schema(true));
+    try { await pool.query(schema(true)); } catch (e) { await new Promise((r) => setTimeout(r, 700)); await pool.query(schema(true)); } // retry once: two cold starts can race on CREATE TABLE
     close = () => pool.end(); dialect = 'postgres';
   } else {
     const { DatabaseSync } = require('node:sqlite');
