@@ -117,6 +117,10 @@ async function createApp(opts = {}) {
   const HEXA = /^#[0-9a-fA-F]{3,8}$/;
   const ASSET_URL = /^(\/api\/v1\/assets\/[A-Za-z0-9_-]{4,60}|https:\/\/[^\s"'<>]{4,400})$/;
   const SAFE_D = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s-]{1,1200}$/;
+  // ui.styles: every key optional; engine turns them into CSS overrides
+  const STYLE_NUM = { btnRadius: [0, 40], btnHeight: [32, 72], btnFont: [10, 22], fabRadius: [0, 40], cardRadius: [0, 40], cardBorder: [0, 3], balRadius: [0, 40], tileRadius: [0, 30], space: [0.6, 1.6], inputRadius: [0, 30], inputHeight: [36, 64], sheetRadius: [0, 40], iconCircle: [28, 72], supportCircle: [32, 80], chipRadius: [0, 30], navHeight: [48, 90], fontSize: [11, 18], titleSize: [14, 28] };
+  const STYLE_ENUM = { btnWeight: ['400', '500', '600', '700', '800'], cardShadow: ['none', 'soft', 'medium', 'strong'], fontFamily: ['cairo', 'tajawal', 'almarai', 'rubik', 'kufi', 'messiri', 'changa', 'amiri', 'readex'] };
+  const STYLE_COLOR = ['btnPrimaryBg', 'btnPrimaryText', 'btnSecondaryBg', 'btnSecondaryText', 'btnSecondaryBorder'];
   function validateUi(key, v) {
     if (key === 'version') return U.int(v, { field: key, min: 0, max: 1e9 });
     if (!isPlain(v)) throw bad(key + ' must be an object', key);
@@ -142,6 +146,12 @@ async function createApp(opts = {}) {
         if (x.svg !== undefined) { if (typeof x.svg !== 'string' || x.svg.length > 4000 || /<\s*(script|foreignObject|iframe|image|use)|on[a-z]+\s*=|javascript:|href\s*=/i.test(x.svg)) throw bad('icon.svg has disallowed markup', key); o.svg = x.svg; }
         if (x.size !== undefined) { if (typeof x.size !== 'number' || !Number.isFinite(x.size) || x.size < 8 || x.size > 96) throw bad('icon.size must be a number of px between 8 and 96', key); o.size = Math.round(x.size); }
         if (Object.keys(o).length) out[k] = o;
+      } else if (key === 'styles') {
+        if (x === '' || x === null) continue;                    // empty = back to the app's own look
+        if (STYLE_NUM[k]) { const [lo, hi] = STYLE_NUM[k]; if (typeof x !== 'number' || !Number.isFinite(x) || x < lo || x > hi) throw bad(k + ' must be a number between ' + lo + ' and ' + hi, key); out[k] = k === 'space' ? Math.round(x * 100) / 100 : Math.round(x); }
+        else if (STYLE_ENUM[k]) { const sv = String(x); if (!STYLE_ENUM[k].includes(sv)) throw bad(k + ' must be one of ' + STYLE_ENUM[k].join('/'), key); out[k] = k === 'btnWeight' ? Number(sv) : sv; }
+        else if (STYLE_COLOR.includes(k)) { if (typeof x !== 'string' || !HEX.test(x)) throw bad(k + ' must be #RRGGBB', key); out[k] = x; }
+        else throw bad('unknown style ' + k, key);
       } else if (key === 'nav') {
         if (!['wallets', 'add', 'home', 'reports', 'settings'].includes(k) || !isPlain(x)) throw bad('bad nav item ' + k, key);
         const o = {};

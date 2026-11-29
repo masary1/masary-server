@@ -11,7 +11,7 @@
   'use strict';
   var D = W.document;
   var ORIG = { P: W.P, PL: W.PL, ic: W.ic, icL: W.icL, img: W.img };
-  var U = { colors: {}, colorsDark: {}, assets: {}, strings: {}, icons: {}, nav: {} };
+  var U = { colors: {}, colorsDark: {}, assets: {}, strings: {}, icons: {}, nav: {}, styles: {} };
   var textOrig = typeof WeakMap === 'function' ? new WeakMap() : null;   // text node -> original text
   var attrOrig = {};                                                       // not needed beyond marking
   var busy = false, queued = false, obs = null, styleEl = null;
@@ -64,6 +64,61 @@
   function applyColors() {
     if (!styleEl) { styleEl = D.createElement('style'); styleEl.id = 'masary-ui-colors'; (D.head || D.documentElement).appendChild(styleEl); }
     styleEl.textContent = cssBlock(':root', U.colors) + cssBlock('body.dark', U.colorsDark);
+  }
+
+  // ---------- element styles (ui.styles) ----------
+  // Optional look overrides. Each key maps to CSS rules with !important aimed at the app's own classes.
+  // Missing key = the app's original look. See API.md (ui.styles).
+  var styleEl2;
+  var FONTS = { cairo: "'CairoApp'", tajawal: "'Tajawal'", almarai: "'Almarai'", rubik: "'RubikF'", kufi: "'KufiF'", messiri: "'MessiriF'", changa: "'ChangaF'", amiri: "'AmiriF'", readex: "'ReadexF'" };
+  var SHADOWS = { none: 'none', soft: '0 2px 8px rgba(0,0,0,.06)', medium: '0 6px 16px rgba(0,0,0,.12)', strong: '0 10px 28px rgba(0,0,0,.22)' };
+  function stylesCss(S) {
+    var n = function (k) { var v = Number(S[k]); return S[k] !== undefined && S[k] !== null && S[k] !== '' && isFinite(v) ? v : null; };
+    var hex = function (k) { return typeof S[k] === 'string' && /^#[0-9a-fA-F]{6}$/.test(S[k]) ? S[k] : null; };
+    var r = [], v;
+    var rule = function (sel, decl) { if (decl.length) r.push(sel + '{' + decl.join('!important;') + '!important}'); };
+    var B = '.btn,.abtn,.lbtn,.lbtn2,.abig,.aout';
+    var d = [];
+    if ((v = n('btnRadius')) !== null) d.push('border-radius:' + v + 'px');
+    if ((v = n('btnHeight')) !== null) d.push('min-height:' + v + 'px');
+    if ((v = n('btnFont')) !== null) d.push('font-size:' + v + 'px');
+    if ((v = n('btnWeight')) !== null) d.push('font-weight:' + v);
+    rule(B, d);
+    if ((v = n('fabRadius')) !== null) rule('.fab', ['border-radius:' + v + 'px']);
+    d = []; if (hex('btnPrimaryBg')) d.push('background:' + S.btnPrimaryBg, 'background-image:none'); if (hex('btnPrimaryText')) d.push('color:' + S.btnPrimaryText);
+    rule('.btn.sol,.abtn,.abig,.lbtn', d);
+    d = []; if (hex('btnSecondaryBg')) d.push('background:' + S.btnSecondaryBg); if (hex('btnSecondaryText')) d.push('color:' + S.btnSecondaryText); if (hex('btnSecondaryBorder')) d.push('border-color:' + S.btnSecondaryBorder);
+    rule('.btn:not(.sol):not(.abig),.aout,.lbtn2', d);
+    var C = '.card,.wc,.wd,.list,.mcard,.tiles,.per,.curchips,.acard';
+    d = []; if ((v = n('cardRadius')) !== null) d.push('border-radius:' + v + 'px'); if (SHADOWS[S.cardShadow]) d.push('box-shadow:' + SHADOWS[S.cardShadow]); if ((v = n('cardBorder')) !== null) d.push('border-width:' + v + 'px');
+    rule(C, d);
+    if ((v = n('balRadius')) !== null) rule('.balcard', ['border-radius:' + v + 'px']);
+    if ((v = n('tileRadius')) !== null) { rule('.qtile', ['border-radius:' + v + 'px']); rule('.qtile .qi', ['border-radius:' + Math.round(v * .75) + 'px']); }
+    if ((v = n('space')) !== null) {
+      var p = function (x) { return Math.round(x * v * 10) / 10 + 'px'; };
+      rule('.card', ['padding:' + p(12), 'margin:' + p(10) + ' ' + p(14)]);
+      rule('.mcard', ['padding:' + p(14), 'margin-top:' + p(12)]);
+      rule('.acard', ['padding:' + p(12)]);
+      rule('.li', ['padding:' + p(13) + ' ' + p(14)]);
+      rule('.tx', ['padding:' + p(11) + ' 0']); rule('.rtx', ['padding:' + p(9) + ' 0']);
+      rule('.grid', ['gap:' + p(9)]); rule('.qtiles', ['gap:' + p(10)]); rule('.fl', ['margin-top:' + p(12)]);
+      rule('.sh .body', ['padding:0 ' + p(16) + ' ' + p(16)]);
+    }
+    d = []; if ((v = n('inputRadius')) !== null) d.push('border-radius:' + v + 'px'); rule('.in,.pwrap,.aform .in', d);
+    if ((v = n('inputHeight')) !== null) { rule('input.in,select.in,.pwrap', ['min-height:' + v + 'px']); }
+    if ((v = n('sheetRadius')) !== null) rule('.sh', ['border-radius:' + v + 'px ' + v + 'px 0 0']);
+    if ((v = n('iconCircle')) !== null) rule('.li .ic', ['width:' + v + 'px', 'height:' + v + 'px']);
+    if ((v = n('supportCircle')) !== null) rule('button.ib[onclick*="openExt"]', ['width:' + v + 'px', 'height:' + v + 'px']);
+    if ((v = n('chipRadius')) !== null) rule('.chip,.tab,.pill,.curchip,.mpill', ['border-radius:' + v + 'px']);
+    if ((v = n('navHeight')) !== null) { rule('.nav', ['height:' + v + 'px']); rule('.screen', ['padding-bottom:' + (v + 32) + 'px']); rule('.dbbar', ['bottom:' + (v + 8) + 'px']); }
+    if ((v = n('fontSize')) !== null) rule('html,body', ['font-size:' + v + 'px']);
+    if ((v = n('titleSize')) !== null) rule('.top h1,.sh .hd', ['font-size:' + v + 'px']);
+    if (FONTS[S.fontFamily]) rule('body,body input,body button,body textarea,body select', ['font-family:' + FONTS[S.fontFamily] + ',sans-serif']);
+    return r.join('\n');
+  }
+  function applyStyles() {
+    if (!styleEl2) { styleEl2 = D.createElement('style'); styleEl2.id = 'masary-ui-styles'; (D.head || D.documentElement).appendChild(styleEl2); }
+    styleEl2.textContent = stylesCss(U.styles || {});
   }
 
   // ---------- text ----------
@@ -178,9 +233,9 @@
     ui = isObj(ui) ? ui : {};
     var before = JSON.stringify([U.icons, U.assets]);
     U.colors = copy(ui.colors); U.colorsDark = copy(ui.colorsDark); U.assets = copy(ui.assets);
-    U.strings = copy(ui.strings); U.icons = copy(ui.icons); U.nav = copy(ui.nav);
+    U.strings = copy(ui.strings); U.icons = copy(ui.icons); U.nav = copy(ui.nav); U.styles = copy(ui.styles);
     M.version = Number(ui.version) || 0;
-    buildPartials(); applyColors();
+    buildPartials(); applyColors(); applyStyles();
     if (!obs && typeof W.MutationObserver === 'function') obs = new MutationObserver(schedule);
     var changed = before !== JSON.stringify([U.icons, U.assets]);
     if (D.body) { run(); if (changed && W.App && typeof W.App.render === 'function' && M.rerender !== false) { try { W.App.render(); } catch (e) {} } }

@@ -457,10 +457,10 @@
   // ---------- router ----------
   // ================= تخصيص التطبيق: editor lists + live preview =================
   const CUS = { reg: null, ui: null, saved: null, tab: 'sel', sel: null, screen: 'home', pick: true, dark: false, q: '', group: '', ready: false, frame: null };
-  const emptyUi = () => ({ colors: {}, colorsDark: {}, strings: {}, icons: {}, nav: {}, assets: {} });
+  const emptyUi = () => ({ colors: {}, colorsDark: {}, strings: {}, icons: {}, nav: {}, assets: {}, styles: {} });
   const cleanUi = (u) => { const o = emptyUi(); for (const k of Object.keys(o)) o[k] = { ...(u?.[k] || {}) }; return o; };
   const rgbHex = (c) => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(c || ''); if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return ''; return '#' + [m[1], m[2], m[3]].map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase(); };
-  const dirtyCount = () => ['colors', 'colorsDark', 'strings', 'icons', 'nav', 'assets'].reduce((n, k) => n + Object.keys(CUS.ui[k]).length, 0);
+  const dirtyCount = () => ['colors', 'colorsDark', 'strings', 'icons', 'nav', 'assets', 'styles'].reduce((n, k) => n + Object.keys(CUS.ui[k]).length, 0);
   const uiSig = () => JSON.stringify(CUS.ui);
   function pushUi() { CUS.frame?.contentWindow?.postMessage({ src: 'masary-panel', type: 'ui', ui: CUS.ui }, '*'); const b = document.getElementById('cus-count'); if (b) b.textContent = dirtyCount() + ' تعديل' + (uiSig() !== CUS.saved ? ' (لم يُحفظ)' : ' (محفوظ)'); }
   const svgOf = (ic, c) => { const spec = CUS.ui.icons[ic.k]; const w = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="${c || 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">${inner}</svg>`;
@@ -529,6 +529,57 @@
         return h('div', { class: 'cus-row str' + (CUS.hl === 's:' + s.k ? ' hl' : ''), id: 'srow-' + (CUS.reg.strings.indexOf(s)) }, h('div', { class: 'grow' }, h('div', { class: 'orig' }, real, part ? h('span', { class: 'tag' }, 'جزء من جملة') : null, h('span', { class: 'tag g' }, s.g)), i),
           h('button', { class: 'btn ghost sm', title: 'رجوع للأصل', onclick: () => { delete CUS.ui.strings[s.k]; pushUi(); i.value = real; } }, '↺')); }));
   }
+  // ---- element shapes (ui.styles) ----
+  const STYLE_ROWS = [
+    ['الأزرار', [
+      ['btnRadius', 'تدوير زوايا الزر', 'num', 0, 40, 1, 'px', 16], ['btnHeight', 'ارتفاع الزر (أدنى)', 'num', 32, 72, 1, 'px', 44], ['btnFont', 'حجم خط الزر', 'num', 10, 22, 1, 'px', 13],
+      ['btnWeight', 'سُمك خط الزر', 'enum', [400, 500, 600, 700, 800], 500],
+      ['btnPrimaryBg', 'لون الزر الأساسي', 'color', '#0B2D5B'], ['btnPrimaryText', 'لون نص الزر الأساسي', 'color', '#FFFFFF'],
+      ['btnSecondaryBg', 'لون الزر الثانوي', 'color', '#FFFFFF'], ['btnSecondaryText', 'لون نص الزر الثانوي', 'color', '#0B2D5B'], ['btnSecondaryBorder', 'لون حدود الزر الثانوي', 'color', '#E6EAF0'],
+      ['fabRadius', 'تدوير زر الإضافة العائم', 'num', 0, 40, 1, 'px', 18]]],
+    ['الكروت', [
+      ['cardRadius', 'تدوير زوايا الكروت', 'num', 0, 40, 1, 'px', 18], ['cardShadow', 'ظل الكروت', 'enum', ['none', 'soft', 'medium', 'strong'], 'none', { none: 'بدون', soft: 'خفيف', medium: 'متوسط', strong: 'قوي' }],
+      ['cardBorder', 'سُمك حدود الكروت', 'num', 0, 3, 1, 'px', 1], ['balRadius', 'تدوير كارت الرصيد', 'num', 0, 40, 1, 'px', 24], ['tileRadius', 'تدوير المربعات السريعة', 'num', 0, 30, 1, 'px', 18]]],
+    ['المسافات والحقول', [
+      ['space', 'مقياس المسافات', 'num', 0.6, 1.6, 0.05, '×', 1], ['inputRadius', 'تدوير حقول الإدخال', 'num', 0, 30, 1, 'px', 12], ['inputHeight', 'ارتفاع حقل الإدخال (أدنى)', 'num', 36, 64, 1, 'px', 42],
+      ['sheetRadius', 'تدوير النوافذ السفلية', 'num', 0, 40, 1, 'px', 24]]],
+    ['الدوائر والعناصر', [
+      ['iconCircle', 'قطر دائرة الأيقونة في القوائم (حول التطبيق والدعم)', 'num', 28, 72, 1, 'px', 40], ['supportCircle', 'قطر زراير واتساب وتيليجرام', 'num', 32, 80, 1, 'px', 46],
+      ['chipRadius', 'تدوير الأقسام والحبوب (chips)', 'num', 0, 30, 1, 'px', 20], ['navHeight', 'ارتفاع الشريط السفلي', 'num', 48, 90, 1, 'px', 64]]],
+    ['الخطوط', [
+      ['fontSize', 'حجم الخط الأساسي', 'num', 11, 18, 1, 'px', 13], ['titleSize', 'حجم عناوين الشاشات', 'num', 14, 28, 1, 'px', 20],
+      ['fontFamily', 'نوع الخط', 'enum', ['', 'cairo', 'tajawal', 'almarai', 'rubik', 'kufi', 'messiri', 'changa', 'amiri', 'readex'], '', { '': 'اختيار المستخدم (الأصلي)', cairo: 'Cairo', tajawal: 'Tajawal', almarai: 'Almarai', rubik: 'Rubik', kufi: 'Kufi', messiri: 'Messiri', changa: 'Changa', amiri: 'Amiri', readex: 'Readex' }]]]
+  ];
+  function tabStyles() {
+    const S = CUS.ui.styles;
+    const setv = (k, v) => { if (v === undefined || v === '' || v === null) delete S[k]; else S[k] = v; pushUi(); };
+    const rows = STYLE_ROWS.map(([title, list]) => h('div', { class: 'card' }, h('h3', {}, title), h('div', { class: 'cus-list' }, list.map((r) => {
+      const [k, label, type] = r; const cur = S[k];
+      const reset = h('button', { class: 'btn ghost sm', title: 'رجوع للأصل', onclick: () => { delete S[k]; pushUi(); paintEditor(); } }, '↺');
+      let ctl;
+      if (type === 'num') {
+        const [, , , lo, hi, step, unit, def] = r;
+        const num = inp({ type: 'number', min: lo, max: hi, step, dir: 'ltr', value: cur ?? '', placeholder: String(def), style: 'width:80px' });
+        const rng = inp({ type: 'range', min: lo, max: hi, step, value: cur ?? def, style: 'flex:1;min-width:90px' });
+        rng.oninput = () => { num.value = rng.value; setv(k, Number(rng.value)); };
+        num.onchange = () => { const n = Number(num.value); if (num.value === '') { setv(k); rng.value = def; } else if (n >= lo && n <= hi) { setv(k, n); rng.value = n; } else num.value = cur ?? ''; };
+        ctl = [rng, num, h('span', { class: 'muted small' }, unit)];
+      } else if (type === 'enum') {
+        const [, , , opts, def, names] = r;
+        const sel = h('select', { class: 'i', style: 'max-width:200px' }, opts.map((o) => h('option', { value: String(o) }, names ? names[o] : String(o) + (String(o) === String(def) ? ' (الأصلي)' : ''))));
+        sel.value = cur === undefined ? (k === 'fontFamily' ? '' : '') : String(cur); if (cur === undefined && k !== 'fontFamily') sel.value = String(def);
+        sel.onchange = () => { const o = sel.value; if (o === '' || (k !== 'fontFamily' && o === String(def) && false)) setv(k); else setv(k, k === 'btnWeight' ? Number(o) : o); };
+        ctl = [sel];
+      } else {
+        const def = r[3], hex = inp({ value: (cur || def).toUpperCase(), maxlength: 9, class: 'i hex' }), pick = h('input', { type: 'color', value: (cur || def).slice(0, 7) });
+        const set = (v) => { if (/^#[0-9a-fA-F]{6}$/.test(v)) { setv(k, v); hex.value = v.toUpperCase(); pick.value = v; } };
+        pick.oninput = () => set(pick.value); hex.onchange = () => set(hex.value);
+        ctl = [pick, hex];
+      }
+      return h('div', { class: 'cus-row', style: 'flex-wrap:wrap' }, h('div', { class: 'grow' }, h('b', {}, label), h('code', {}, k + (cur !== undefined ? ' = ' + cur : ''))), ...ctl, reset);
+    }))));
+    return h('div', { class: 'cus-list' }, h('div', { class: 'card' }, h('p', { class: 'muted small' }, 'كل صف بيتغير فوراً في المعاينة. الفاضي أو ↺ = الشكل الأصلي للتطبيق. بتوصل للتطبيق بعد تحديث واحد للـ APK فيه ui-engine الجديد، وبعدها كل التعديلات من هنا من غير نسخة جديدة. اضغط "التواصل مع الدعم" أو "حول التطبيق" فوق المعاينة تشوف الدوائر والنوافذ.')), rows);
+  }
   function iconEditor(ic) {
     const spec = CUS.ui.icons[ic.k] || {}, d = h('textarea', { class: 'i', rows: 3, placeholder: 'M12 5v14M5 12h14' }, spec.d || '');
     const lib = h('select', { class: 'i' }, h('option', { value: '' }, 'بدون (الأصلية)'), CUS.reg.icons.filter((x) => x.k !== ic.k).map((x) => h('option', { value: x.k }, x.label + ' · ' + x.k))); lib.value = spec.use || '';
@@ -567,9 +618,9 @@
   }
   function editorNode() {
     const ro = !isOwner();
-    const tabs = [['sel', 'العنصر المحدد'], ['images', 'الشعار والصور'], ['colors', 'الألوان'], ['strings', 'النصوص'], ['icons', 'الأيقونات'], ['nav', 'الشريط السفلي']];
-    const body = { sel: () => h('div', { class: 'cus-list' }, selectionCard()), images: tabImages, colors: tabColors, strings: tabStrings, icons: tabIcons, nav: tabNav }[CUS.tab]();
-    const save = h('button', { class: 'btn green', disabled: ro, onclick: async () => { const r = await run(() => api('PUT', '/settings/ui', { value: { colors: CUS.ui.colors, colorsDark: CUS.ui.colorsDark, strings: CUS.ui.strings, icons: CUS.ui.icons, nav: CUS.ui.nav, assets: CUS.ui.assets } }), 'تم الحفظ. التطبيق هيستلم التعديلات في أول فتح'); if (r) { CUS.saved = uiSig(); pushUi(); } } }, 'حفظ ونشر للتطبيق');
+    const tabs = [['sel', 'العنصر المحدد'], ['images', 'الشعار والصور'], ['colors', 'الألوان'], ['strings', 'النصوص'], ['icons', 'الأيقونات'], ['nav', 'الشريط السفلي'], ['styles', 'شكل العناصر']];
+    const body = { sel: () => h('div', { class: 'cus-list' }, selectionCard()), images: tabImages, colors: tabColors, strings: tabStrings, icons: tabIcons, nav: tabNav, styles: tabStyles }[CUS.tab]();
+    const save = h('button', { class: 'btn green', disabled: ro, onclick: async () => { const r = await run(() => api('PUT', '/settings/ui', { value: { colors: CUS.ui.colors, colorsDark: CUS.ui.colorsDark, strings: CUS.ui.strings, icons: CUS.ui.icons, nav: CUS.ui.nav, assets: CUS.ui.assets, styles: CUS.ui.styles } }), 'تم الحفظ. التطبيق هيستلم التعديلات في أول فتح'); if (r) { CUS.saved = uiSig(); pushUi(); } } }, 'حفظ ونشر للتطبيق');
     const reset = h('button', { class: 'btn ghost', disabled: ro, onclick: () => { if (confirm('تمسح كل التخصيصات وترجع التطبيق لشكله الأصلي؟')) { CUS.ui = emptyUi(); pushUi(); paintEditor(); } } }, 'مسح كل التخصيصات');
     const tabsEl = h('div', { class: 'chips cus-tabs' }, tabs.map(([k, t]) => h('button', { class: 'chip' + (CUS.tab === k ? ' on' : ''), onclick: () => { CUS.tab = k; CUS.focus = null; paintEditor(); } }, t)));
     return [h('div', { class: 'cus-top' }, h('span', { id: 'cus-count', class: 'badge b-info' }, '0 تعديل'), save, reset), ro ? h('p', { class: 'muted small' }, 'للقراءة فقط: التخصيص للمالك.') : null, tabsEl, body];

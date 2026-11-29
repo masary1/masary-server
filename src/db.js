@@ -22,7 +22,7 @@ const DEFAULT_SETTINGS = {
   theme: { primary: '#0B2D5B', accent: '#00C896', accent2: '#7ED957', background: '#F8FAFC', muted: '#64748B' },
   billing: { grace_days: 3, trial_enabled: false, trial_days: 14, trial_plan_id: 'pro_monthly', expiry_warning_days: 7 },
   announcement: { enabled: false, text: '', link: '', style: 'info' },
-  ui: { version: 0, colors: {}, colorsDark: {}, strings: {}, icons: {}, nav: {}, assets: {} },
+  ui: { version: 0, colors: {}, colorsDark: {}, strings: {}, icons: {}, nav: {}, assets: {}, styles: {} },
   update: { latest_version_code: 18, min_version_code: 1, update_url: '', update_message: 'يوجد إصدار جديد من التطبيق.' }
 };
 
