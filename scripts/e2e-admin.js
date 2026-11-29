@@ -78,7 +78,7 @@ const { createApp } = require('../src/server');
   ok('backup has data and no password hashes', bk.accounts.length >= 5 && bk.plans.length >= 3 && bk.payments.length === 2 && !raw.includes('password_hash') && !raw.includes('passwordHash') && !raw.includes('$'));
   ok('owner demotes an admin', (await O('PATCH', '/accounts/' + (await O('GET', '/accounts?role=admin')).body.items[0].id, { role: 'user' })).status === 200 && (await call('GET', '/api/admin/me', null, AT)).status === 401);
   for (const pth of ['/terms', '/terms/', '/privacy', '/privacy/']) { r = await call('GET', pth); ok('public page ' + pth, r.status === 200 && /text\/html/.test(r.headers.get('content-type')) && r.body.includes('dir="rtl"')); }
-  ok('terms and privacy link to each other and mark placeholders', (await call('GET', '/terms')).body.includes('/privacy/') && (await call('GET', '/privacy')).body.includes('class="ph"'));
+  ok('terms and privacy link to each other and name the operator', (await call('GET', '/terms')).body.includes('/privacy/') && (await call('GET', '/privacy')).body.includes('MAHMOUD ESMAIL') && !(await call('GET', '/terms')).body.includes('class="ph"'));
   ok('legal assets served', (await call('GET', '/legal.css')).status === 200 && (await call('GET', '/legal.js')).status === 200);
   // support contacts
   let cc = (await call('GET', '/api/v1/app/config')).body.content;
