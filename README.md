@@ -33,4 +33,4 @@ The owner cannot be deleted, suspended or demoted through the API.
 
 ## Security notes
 scrypt password hashes, HS256 JWT (admin tokens 8h, app tokens 30d), tokens revoked on password reset, role change and delete, rate limits on login and register, JSON size cap, CSP and no-sniff headers, audit log of every admin action. Put it behind HTTPS (Render and Fly do this for you).
-Plan selection (`POST /api/v1/me/plan`) does not take payments. Do not charge for plans until a payment provider is wired in.
+Plan selection (`POST /api/v1/me/plan`) does not take payments. Do not charge for plans until a payment provider is wired in..
