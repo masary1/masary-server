@@ -103,6 +103,16 @@ async function open({ dataDir, databaseUrl }) {
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS))
     if (!(await q.one('SELECT key FROM settings WHERE key=?', k)))
       await q.run('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?)', k, JSON.stringify(v), now());
+
+  // One-off repair: the first setup stored the wrong Telegram support username. The real account is @masary_app.
+  {
+    const row = await q.one("SELECT value FROM settings WHERE key='content'");
+    const c = row && JSON.parse(row.value);
+    if (c && /^(https:\/\/t\.me\/)?@?masaryapp$/i.test(c.support_telegram || '')) {
+      c.support_telegram = 'https://t.me/masary_app';
+      await q.run("UPDATE settings SET value=?, updated_at=? WHERE key='content'", JSON.stringify(c), now());
+    }
+  }
   if (!(await q.one('SELECT id FROM plans LIMIT 1'))) {
     const P = [
       ['free', 'Free', 'مجانية', 0, 'month', ['تسجيل غير محدود للمصاريف', 'ميزانية واحدة'], 0, 2, 100, 1, 30],

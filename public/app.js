@@ -85,14 +85,16 @@
   }
 
   // ---------- shell ----------
-  const NAV = [['#/', '●', 'نظرة عامة'], ['#/accounts', '●', 'المشتركين'], ['#/plans', '●', 'الباقات'], ['#/codes', '●', 'أكواد الخصم'], ['#/payments', '●', 'المدفوعات'], ['#/settings', '●', 'إعدادات التطبيق'], ['#/customize', '●', 'تخصيص التطبيق'], ['#/broadcast', '●', 'الإشعارات'], ['#/team', '●', 'الفريق والصلاحيات'], ['#/audit', '●', 'سجل العمليات']];
+  const NAV = [['#/', '📊', 'نظرة عامة'], ['#/accounts', '👥', 'المشتركين'], ['#/plans', '💳', 'الباقات'], ['#/codes', '🏷️', 'أكواد الخصم'], ['#/payments', '💰', 'المدفوعات'], ['#/settings', '⚙️', 'إعدادات التطبيق'], ['#/customize', '🎨', 'تخصيص التطبيق'], ['#/broadcast', '🔔', 'الإشعارات'], ['#/team', '🛡️', 'الفريق والصلاحيات'], ['#/audit', '📋', 'سجل العمليات']];
   function shell(active, title, content, actions) {
+    const closeSide = () => { side.classList.remove('open'); scrim.classList.remove('on'); };
+    const scrim = h('div', { class: 'scrim', onclick: closeSide });
     const side = h('aside', { class: 'side' },
       h('div', { class: 'brand' }, h('img', { src: 'logo-1x.png', srcset: 'logo-1x.png 1x, logo.png 2x', alt: 'مصاري' })),
-      h('nav', {}, NAV.map(([href, ic, t]) => h('a', { href, class: active === href ? 'on' : '', onclick: () => side.classList.remove('open') }, h('span', { class: 'ic' }, ic), t))),
-      h('div', { class: 'who' }, h('b', {}, S.me.name), badge(S.me.role, AR[S.me.role]), h('button', { class: 'btn ghost sm', onclick: logout }, 'تسجيل خروج')));
-    return h('div', { class: 'shell' }, side,
-      h('main', { class: 'main' }, h('div', { class: 'top' }, h('button', { class: 'btn ghost sm burger', onclick: () => side.classList.toggle('open') }, '☰'), h('h2', {}, title), h('div', { class: 'grow' }), actions || null), content));
+      h('nav', {}, NAV.map(([href, ic, t]) => h('a', { href, class: active === href ? 'on' : '', onclick: closeSide }, h('span', { class: 'ic' }, ic), t))),
+      h('div', { class: 'who' }, h('span', { class: 'av' }, [...(S.me.name || 'م')][0]), h('div', { class: 'grow' }, h('b', {}, S.me.name), h('div', { class: 'muted small' }, AR[S.me.role])), h('button', { class: 'btn ghost sm', onclick: logout }, 'خروج')));
+    return h('div', { class: 'shell' }, side, scrim,
+      h('main', { class: 'main' }, h('div', { class: 'top' }, h('button', { class: 'btn ghost sm burger', 'aria-label': 'القائمة', onclick: () => scrim.classList.toggle('on', side.classList.toggle('open')) }, '☰'), h('h2', {}, title), h('div', { class: 'grow' }), actions || null), content));
   }
   const mount = (n) => root.replaceChildren(n);
   const loading = () => h('div', { class: 'empty' }, 'جارٍ التحميل…');
@@ -544,7 +546,7 @@
       ['space', 'مقياس المسافات', 'num', 0.6, 1.6, 0.05, '×', 1], ['inputRadius', 'تدوير حقول الإدخال', 'num', 0, 30, 1, 'px', 12], ['inputHeight', 'ارتفاع حقل الإدخال (أدنى)', 'num', 36, 64, 1, 'px', 42],
       ['sheetRadius', 'تدوير النوافذ السفلية', 'num', 0, 40, 1, 'px', 24]]],
     ['الدوائر والعناصر', [
-      ['iconCircle', 'قطر دائرة الأيقونة في القوائم (حول التطبيق والدعم)', 'num', 28, 72, 1, 'px', 40], ['supportCircle', 'قطر زراير واتساب وتيليجرام', 'num', 32, 80, 1, 'px', 46],
+      ['iconCircle', 'قطر دائرة الأيقونة في القوائم (حول التطبيق والدعم)', 'num', 28, 72, 1, 'px', 40], ['supportCircle', 'قطر زراير واتساب وتيليجرام (غير مستخدم من إصدار 2.9.4، الأزرار بقت بإعدادات الأزرار)', 'num', 32, 80, 1, 'px', 46],
       ['socCircle', 'قطر دوائر الدخول الاجتماعي (شاشة الدخول)', 'num', 36, 80, 1, 'px', 52],
       ['chipRadius', 'تدوير الأقسام والحبوب (chips)', 'num', 0, 30, 1, 'px', 20], ['navHeight', 'ارتفاع الشريط السفلي', 'num', 48, 90, 1, 'px', 64]]],
     ['الخطوط', [
